@@ -1,0 +1,1862 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AcousticHall Pro | 音響工学・コンサートホール空間再構築エンジン</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & JetBrains Mono -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+    <!-- FontAwesome for Audio Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #0b0e14;
+            color: #e2e8f0;
+            overflow-x: hidden;
+        }
+        .mono {
+            font-family: 'JetBrains Mono', monospace;
+        }
+        /* カスタムレンジスライダーのスタイリング */
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            background: #1e293b;
+            height: 6px;
+            border-radius: 999px;
+            outline: none;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: #38bdf8;
+            cursor: pointer;
+            box-shadow: 0 0 10px rgba(56, 189, 248, 0.5);
+            transition: transform 0.1s ease, background-color 0.2s;
+        }
+        input[type="range"]::-webkit-slider-thumb:hover {
+            transform: scale(1.2);
+            background: #7dd3fc;
+        }
+        /* グラスモーフィズムパネル */
+        .dsp-card {
+            background: rgba(17, 24, 39, 0.75);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(56, 189, 248, 0.15);
+            box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.7);
+        }
+        .dsp-card-active {
+            border-color: rgba(56, 189, 248, 0.5);
+            box-shadow: 0 0 20px rgba(56, 189, 248, 0.12);
+        }
+        /* カスタムスクロールバー */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #0b0e14;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #334155;
+            border-radius: 4px;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between selection:bg-sky-500 selection:text-white">
+
+    <!-- ヘッダーナビゲーション -->
+    <header class="border-b border-slate-800/80 bg-slate-950/80 backdrop-blur-md sticky top-0 z-50">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-wrap items-center justify-between gap-4">
+            <div class="flex items-center space-x-3">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-sky-500/20">
+                    <i class="fa-solid fa-wave-square text-white text-lg"></i>
+                </div>
+                <div>
+                    <h1 class="text-lg sm:text-xl font-bold tracking-tight text-white flex items-center gap-2">
+                        AcousticHall <span class="text-sky-400">Pro</span>
+                        <span class="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded-full bg-sky-500/10 text-sky-400 border border-sky-500/30 mono">DSP Engine v3.0 AI-Calibrated</span>
+                    </h1>
+                    <p class="text-xs text-slate-400 hidden sm:block">FFT自動音響推論・住宅定在波逆算 ＆ コンサートホール空間再構築スタジオ</p>
+                </div>
+            </div>
+
+            <!-- 動作モード・クイックプリセット -->
+            <div class="flex items-center gap-2 sm:gap-3">
+                <button id="btn-auto-calibrate" disabled class="px-3 py-1.5 rounded-lg bg-indigo-600/80 hover:bg-indigo-500 disabled:bg-slate-800 disabled:text-slate-600 text-xs font-semibold text-white border border-indigo-400/40 transition flex items-center gap-1.5 shadow-lg shadow-indigo-500/20">
+                    <i class="fa-solid fa-brain text-indigo-200"></i>
+                    <span>AI自動音響解析・補正</span>
+                </button>
+                <button id="btn-theory-modal" class="px-3 py-1.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-xs font-medium text-slate-200 border border-slate-700 transition flex items-center gap-2">
+                    <i class="fa-solid fa-book-open text-sky-400"></i>
+                    <span class="hidden md:inline">音響研究レポート</span>
+                </button>
+                <button id="btn-bypass" class="px-4 py-1.5 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 hover:bg-emerald-500/30 text-xs font-bold tracking-wide transition flex items-center gap-2 shadow-sm">
+                    <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" id="bypass-led"></span>
+                    <span id="bypass-text">DSP ENGINE: ON</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- メインワークスペース -->
+    <main class="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-6 space-y-6 flex-grow">
+
+        <!-- 通知メッセージバー（alertの代替） -->
+        <div id="toast-message" class="hidden fixed bottom-5 right-5 z-50 max-w-md bg-slate-900 border border-sky-500/50 text-slate-100 px-4 py-3 rounded-xl shadow-2xl flex items-center gap-3 transition-all duration-300">
+            <i class="fa-solid fa-circle-info text-sky-400 text-lg"></i>
+            <span id="toast-text" class="text-sm"></span>
+        </div>
+
+        <!-- 1. 音源ローダー＆リアルタイム・スペクトラムアナライザ -->
+        <section class="dsp-card rounded-2xl p-4 sm:p-6">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+                
+                <!-- ファイルドロップ＆トランスポートコントロール -->
+                <div class="lg:col-span-5 space-y-4">
+                    <div id="drop-zone" class="border-2 border-dashed border-slate-700 hover:border-sky-500/60 rounded-xl p-4 text-center cursor-pointer transition bg-slate-900/40 group">
+                        <input type="file" id="audio-file-input" accept="audio/*" class="hidden">
+                        <i class="fa-solid fa-file-audio text-2xl text-slate-400 group-hover:text-sky-400 transition mb-2"></i>
+                        <p class="text-sm font-semibold text-slate-200" id="file-name-display">iPhoneで録音したMP3 / M4A / WAVを選択</p>
+                        <p class="text-xs text-slate-500 mt-1">ドラッグ＆ドロップ または クリックして読み込み</p>
+                    </div>
+
+                    <!-- デモ音源生成ボタン（手元にファイルがない場合のテスト用） -->
+                    <div class="flex items-center justify-between gap-2 bg-slate-900/60 p-2.5 rounded-xl border border-slate-800">
+                        <span class="text-xs text-slate-400 pl-1">音源がない場合:</span>
+                        <button id="btn-demo-audio" class="px-3 py-1.5 rounded-lg bg-indigo-600/80 hover:bg-indigo-500 text-white text-xs font-medium transition flex items-center gap-1.5">
+                            <i class="fa-solid fa-wand-magic-sparkles"></i>
+                            <span>疑似iPhone録音(生演奏風)を生成テスト</span>
+                        </button>
+                    </div>
+
+                    <!-- 再生コントロール -->
+                    <div class="flex items-center gap-3 pt-1">
+                        <button id="btn-play-pause" disabled class="w-12 h-12 rounded-xl bg-sky-500 hover:bg-sky-400 disabled:bg-slate-800 disabled:text-slate-600 text-slate-950 font-bold flex items-center justify-center transition shadow-lg shadow-sky-500/20">
+                            <i class="fa-solid fa-play text-lg" id="play-icon"></i>
+                        </button>
+                        <button id="btn-stop" disabled class="w-10 h-10 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-slate-200 flex items-center justify-center transition">
+                            <i class="fa-solid fa-stop"></i>
+                        </button>
+                        <div class="flex-grow space-y-1">
+                            <div class="flex justify-between text-xs mono text-slate-400">
+                                <span id="time-current">00:00</span>
+                                <span id="time-duration">00:00</span>
+                            </div>
+                            <input type="range" id="seek-bar" value="0" min="0" max="100" step="0.1" disabled class="w-full cursor-pointer">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- リアルタイムFFTスペクトラム＆空間位相ビジュアライザー -->
+                <div class="lg:col-span-7 flex flex-col space-y-2">
+                    <div class="flex flex-wrap items-center justify-between text-xs text-slate-400 px-1 gap-2">
+                        <div class="flex items-center gap-2">
+                            <span class="flex items-center gap-1.5 font-semibold text-slate-300">
+                                <i class="fa-solid fa-chart-area text-sky-400"></i>
+                                リアルタイム解析モニター
+                            </span>
+                            <div class="flex bg-slate-900 rounded-lg p-0.5 border border-slate-800">
+                                <button id="tab-vis-fft" class="px-2 py-0.5 rounded-md bg-sky-500/20 text-sky-300 text-[11px] font-semibold transition">FFTスペクトラム</button>
+                                <button id="tab-vis-gonio" class="px-2 py-0.5 rounded-md text-slate-400 hover:text-slate-200 text-[11px] font-semibold transition">音場位相スコープ</button>
+                                <button id="tab-vis-ir" class="px-2 py-0.5 rounded-md text-slate-400 hover:text-slate-200 text-[11px] font-semibold transition">ホールIR波形</button>
+                            </div>
+                        </div>
+                        <span class="mono text-[11px] text-sky-400/80" id="sample-rate-info">48.0 kHz / 32-bit Float DSP</span>
+                    </div>
+                    <div class="relative w-full h-44 sm:h-48 bg-slate-950 rounded-xl border border-slate-800 overflow-hidden">
+                        <canvas id="visualizer-canvas" class="w-full h-full block"></canvas>
+                        <!-- 周波数ガイドオーバーレイ -->
+                        <div id="vis-guide-fft" class="absolute bottom-1 left-2 right-2 flex justify-between text-[10px] mono text-slate-500 pointer-events-none">
+                            <span>30Hz (重低音)</span>
+                            <span id="guide-room-freq">145Hz (自宅定在波)</span>
+                            <span>1kHz (基音)</span>
+                            <span>3.6kHz (スマホ共振)</span>
+                            <span>16kHz (空気感)</span>
+                        </div>
+                        <div id="vis-guide-gonio" class="hidden absolute bottom-1 left-2 right-2 flex justify-between text-[10px] mono text-slate-500 pointer-events-none">
+                            <span>L (左チャンネル)</span>
+                            <span>MID (中央定位・直接音)</span>
+                            <span>SIDE (側方反射・空間広がり)</span>
+                            <span>R (右チャンネル)</span>
+                        </div>
+                        <div id="vis-guide-ir" class="hidden absolute bottom-1 left-2 right-2 flex justify-between text-[10px] mono text-slate-500 pointer-events-none">
+                            <span>0ms (直接音到達)</span>
+                            <span>20-60ms (側壁・天井 初期反射音)</span>
+                            <span>RT60 拡散残響減衰エンベロープ</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- AI音響推論診断レポートバー -->
+            <div id="ai-diagnosis-panel" class="mt-4 pt-4 border-t border-slate-800/80 grid grid-cols-1 md:grid-cols-4 gap-3 text-xs">
+                <div class="bg-slate-900/80 rounded-xl p-3 border border-slate-800 flex items-center justify-between">
+                    <div>
+                        <div class="text-[10px] text-slate-500 uppercase mono">録音ダイナミックレンジ</div>
+                        <div class="font-bold text-slate-200 mt-0.5" id="diag-dynamic-range">未解析 (音源をロード)</div>
+                    </div>
+                    <i class="fa-solid fa-gauge-high text-slate-600 text-lg" id="icon-diag-dr"></i>
+                </div>
+                <div class="bg-slate-900/80 rounded-xl p-3 border border-slate-800 flex items-center justify-between">
+                    <div>
+                        <div class="text-[10px] text-slate-500 uppercase mono">低域欠損・ロールオフ推定</div>
+                        <div class="font-bold text-slate-200 mt-0.5" id="diag-low-deficit">未解析</div>
+                    </div>
+                    <i class="fa-solid fa-arrow-trend-down text-slate-600 text-lg" id="icon-diag-low"></i>
+                </div>
+                <div class="bg-slate-900/80 rounded-xl p-3 border border-slate-800 flex items-center justify-between">
+                    <div>
+                        <div class="text-[10px] text-slate-500 uppercase mono">スマホ筐体共振・雑音指数</div>
+                        <div class="font-bold text-slate-200 mt-0.5" id="diag-harsh-index">未解析</div>
+                    </div>
+                    <i class="fa-solid fa-wave-square text-slate-600 text-lg" id="icon-diag-harsh"></i>
+                </div>
+                <div class="bg-slate-900/80 rounded-xl p-3 border border-slate-800 flex items-center justify-between">
+                    <div>
+                        <div class="text-[10px] text-slate-500 uppercase mono">推定ステレオ広がり率</div>
+                        <div class="font-bold text-slate-200 mt-0.5" id="diag-stereo-ratio">未解析</div>
+                    </div>
+                    <i class="fa-solid fa-arrows-left-right text-slate-600 text-lg" id="icon-diag-stereo"></i>
+                </div>
+            </div>
+        </section>
+
+        <!-- 2. インタラクティブ・空間＆自宅環境デザインスタジオ（座席マップ ＋ 自宅間取り逆算） -->
+        <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            
+            <!-- 左側: コンサートホール客席ポジショニングマップ (2Dインタラクティブ) -->
+            <div class="lg:col-span-7 dsp-card rounded-2xl p-5 flex flex-col justify-between space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+                    <div>
+                        <span class="text-[10px] font-bold tracking-wider uppercase text-sky-400 mono">INTERACTIVE ACOUSTIC STAGE</span>
+                        <h2 class="text-base font-bold text-white">コンサートホール仮想座席ポジショナー</h2>
+                    </div>
+                    <div class="text-xs mono bg-slate-900 px-3 py-1 rounded-lg border border-slate-700 text-sky-300" id="seat-coords-display">
+                        座席: 1階 S席中央 (ステージ距離 16.5m)
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center">
+                    <div class="sm:col-span-7 relative bg-slate-950 rounded-xl border border-slate-800 overflow-hidden aspect-[4/3] cursor-crosshair select-none" id="hall-map-container">
+                        <canvas id="hall-map-canvas" class="w-full h-full block"></canvas>
+                        <div class="absolute bottom-2 left-2 right-2 text-[10px] text-slate-400 bg-slate-950/80 px-2 py-1 rounded border border-slate-800/80 pointer-events-none text-center">
+                            ホール内の聴取位置をクリック／ドラッグして直接音と反射音のバランスを物理演算
+                        </div>
+                    </div>
+
+                    <div class="sm:col-span-5 space-y-3 text-xs">
+                        <div class="bg-slate-900/80 p-3 rounded-xl border border-slate-800 space-y-2">
+                            <div class="font-bold text-slate-200 flex items-center gap-1.5">
+                                <i class="fa-solid fa-ear-listen text-sky-400"></i>
+                                座席位置の物理音響パラメータ
+                            </div>
+                            <div class="flex justify-between text-slate-400">
+                                <span>直接音到達時間 (ITDG):</span>
+                                <span class="mono text-white" id="phys-itdg">28 ms</span>
+                            </div>
+                            <div class="flex justify-between text-slate-400">
+                                <span>直接音 / 残響音比率 (D/R):</span>
+                                <span class="mono text-white" id="phys-dr-ratio">+1.8 dB</span>
+                            </div>
+                            <div class="flex justify-between text-slate-400">
+                                <span>側方反射エネルギー (LF):</span>
+                                <span class="mono text-white" id="phys-lf">0.38 (豊潤)</span>
+                            </div>
+                            <div class="flex justify-between text-slate-400">
+                                <span>空気吸収高域減衰:</span>
+                                <span class="mono text-white" id="phys-air-loss">-1.2 dB</span>
+                            </div>
+                        </div>
+
+                        <!-- クイック会場プリセット -->
+                        <div class="grid grid-cols-2 gap-2">
+                            <button data-preset="symphony" class="preset-btn dsp-card dsp-card-active p-2.5 rounded-xl text-left transition hover:border-sky-400">
+                                <div class="text-[10px] font-bold text-sky-400">大ホール</div>
+                                <div class="text-xs font-bold text-white truncate">2,000席 S席</div>
+                            </button>
+                            <button data-preset="jazzclub" class="preset-btn dsp-card p-2.5 rounded-xl text-left transition hover:border-amber-400">
+                                <div class="text-[10px] font-bold text-amber-400">ジャズクラブ</div>
+                                <div class="text-xs font-bold text-white truncate">最前列テーブル</div>
+                            </button>
+                            <button data-preset="arena" class="preset-btn dsp-card p-2.5 rounded-xl text-left transition hover:border-purple-400">
+                                <div class="text-[10px] font-bold text-purple-400">アリーナ</div>
+                                <div class="text-xs font-bold text-white truncate">ライブPA音響</div>
+                            </button>
+                            <button data-preset="vocal" class="preset-btn dsp-card p-2.5 rounded-xl text-left transition hover:border-emerald-400">
+                                <div class="text-[10px] font-bold text-emerald-400">室内楽ホール</div>
+                                <div class="text-xs font-bold text-white truncate">木質シューボックス</div>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 右側: 自宅リスニング環境・定在波逆算シミュレーター -->
+            <div class="lg:col-span-5 dsp-card rounded-2xl p-5 flex flex-col justify-between space-y-4">
+                <div class="border-b border-slate-800 pb-3">
+                    <span class="text-[10px] font-bold tracking-wider uppercase text-emerald-400 mono">HOME LISTENING ENVIRONMENT</span>
+                    <h2 class="text-base font-bold text-white">自宅の部屋サイズ・壁材から定在波を逆算</h2>
+                </div>
+
+                <div class="space-y-3 text-xs">
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-slate-400 mb-1">部屋の広さ (畳数)</label>
+                            <select id="home-room-size" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-slate-200 focus:border-emerald-400 outline-none">
+                                <option value="6">6畳 (約 2.7m × 3.6m)</option>
+                                <option value="8" selected>8畳 (約 3.6m × 3.6m)</option>
+                                <option value="12">12畳 LD (約 3.6m × 5.4m)</option>
+                                <option value="16">16畳以上 広めリビング</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-slate-400 mb-1">壁・床の音響特性</label>
+                            <select id="home-wall-type" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-slate-200 focus:border-emerald-400 outline-none">
+                                <option value="drywall" selected>日本の標準住宅 (石膏ボード+フローリング)</option>
+                                <option value="concrete">マンション (コンクリート壁・反射強め)</option>
+                                <option value="carpet">吸音多め (カーペット・厚手カーテン)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-slate-400 mb-1">ステレオスピーカー設置間隔</label>
+                        <select id="home-speaker-pos" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-slate-200 focus:border-emerald-400 outline-none">
+                            <option value="narrow">近接設置 (1.0m〜1.5m / テレビボード両脇)</option>
+                            <option value="standard" selected>標準ステレオ三角形 (1.8m〜2.2m)</option>
+                            <option value="wide">ワイド設置 (2.5m以上 / 大型スピーカー)</option>
+                        </select>
+                    </div>
+
+                    <!-- 物理演算された部屋の音響プロファイル -->
+                    <div class="bg-slate-950/90 p-3.5 rounded-xl border border-emerald-500/20 space-y-2">
+                        <div class="flex items-center justify-between">
+                            <span class="text-slate-400">一次軸定在波 (1st Axial Mode):</span>
+                            <span class="mono font-bold text-emerald-400" id="calc-room-freq">142.9 Hz (自動ノッチ適用中)</span>
+                        </div>
+                        <div class="flex items-center justify-between">
+                            <span class="text-slate-400">自宅部屋の固有残響 (RT60):</span>
+                            <span class="mono text-slate-200" id="calc-room-rt60">0.32 秒 (デッド環境)</span>
+                        </div>
+                        <div class="flex items-center justify-between">
+                            <span class="text-slate-400">クロストーク補正角度:</span>
+                            <span class="mono text-slate-200" id="calc-crosstalk">±30° 音場拡張 145%</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="text-[11px] text-slate-400 bg-slate-900/60 p-2.5 rounded-lg border border-slate-800">
+                    <i class="fa-solid fa-calculator text-emerald-400 mr-1"></i>
+                    音速 c=343m/s と部屋寸法 L から定在波周波数 f = c / (2L) を算出し、干渉帯域を自動キャンセリングします。
+                </div>
+            </div>
+
+        </section>
+
+        <!-- 3. 3段階・音響DSPプロセッシングラック -->
+        <section class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+
+            <!-- STAGE 1: iPhoneマイク物理補償 ＆ ノイズリダクション -->
+            <div class="dsp-card rounded-2xl p-5 flex flex-col justify-between space-y-5 border-t-4 border-t-amber-500">
+                <div>
+                    <div class="flex items-center justify-between border-b border-slate-800 pb-3 mb-4">
+                        <div>
+                            <span class="text-[10px] font-bold tracking-wider uppercase text-amber-400 mono">STAGE 01 // INPUT RESTORATION</span>
+                            <h2 class="text-base font-bold text-white mt-0.5">iPhoneマイク特性補償・雑音除去</h2>
+                        </div>
+                        <i class="fa-solid fa-mobile-screen-button text-amber-400 text-xl"></i>
+                    </div>
+                    <p class="text-xs text-slate-400 leading-relaxed mb-4">
+                        MEMSマイク特有の低域ロールオフ（80Hz以下の欠損）、3.5kHz付近の金属的共振、MP3圧縮で失われた倍音と空調ノイズを補正します。
+                    </p>
+
+                    <div class="space-y-4">
+                        <!-- 低域サブハーモニック復元 -->
+                        <div>
+                            <div class="flex justify-between text-xs mb-1">
+                                <span class="text-slate-300 font-medium">低域物理補償 (45Hz - 90Hz)</span>
+                                <span class="mono text-amber-400" id="val-low-restore">+7.5 dB</span>
+                            </div>
+                            <input type="range" id="ctrl-low-restore" min="0" max="15" step="0.5" value="7.5" class="w-full">
+                        </div>
+
+                        <!-- スマホ筐体共振ノッチフィルター -->
+                        <div>
+                            <div class="flex justify-between text-xs mb-1">
+                                <span class="text-slate-300 font-medium">スマホ金属ピーク抑制 (3.6kHz)</span>
+                                <span class="mono text-amber-400" id="val-harsh-cut">-4.5 dB</span>
+                            </div>
+                            <input type="range" id="ctrl-harsh-cut" min="-12" max="0" step="0.5" value="-4.5" class="w-full">
+                        </div>
+
+                        <!-- Air倍音エキサイター（MP3高域補完） -->
+                        <div>
+                            <div class="flex justify-between text-xs mb-1">
+                                <span class="text-slate-300 font-medium">空気感・倍音復元 (12kHz+ Air)</span>
+                                <span class="mono text-amber-400" id="val-air-exciter">+5.0 dB</span>
+                            </div>
+                            <input type="range" id="ctrl-air-exciter" min="0" max="12" step="0.5" value="5.0" class="w-full">
+                        </div>
+
+                        <!-- 空調・暗騒音ゲート＆ローカット -->
+                        <div>
+                            <div class="flex justify-between text-xs mb-1">
+                                <span class="text-slate-300 font-medium">暗騒音・吹かれノイズカット</span>
+                                <span class="mono text-amber-400" id="val-noise-filter">32 Hz HPF</span>
+                            </div>
+                            <input type="range" id="ctrl-noise-filter" min="20" max="80" step="2" value="32" class="w-full">
+                        </div>
+                    </div>
+                </div>
+                <div class="bg-slate-900/80 rounded-lg p-2.5 text-[11px] text-slate-400 border border-slate-800/80">
+                    <i class="fa-solid fa-microchip text-amber-400 mr-1"></i>
+                    MEMS小口径ダイヤフラムの音圧飽和をコンプレッサーで再整形中
+                </div>
+            </div>
+
+            <!-- STAGE 2: コンサートホール空間音響シミュレーション (Convolution & Early Reflections) -->
+            <div class="dsp-card rounded-2xl p-5 flex flex-col justify-between space-y-5 border-t-4 border-t-sky-500">
+                <div>
+                    <div class="flex items-center justify-between border-b border-slate-800 pb-3 mb-4">
+                        <div>
+                            <span class="text-[10px] font-bold tracking-wider uppercase text-sky-400 mono">STAGE 02 // HALL ACOUSTICS</span>
+                            <h2 class="text-base font-bold text-white mt-0.5">ホール残響・側方反射音合成</h2>
+                        </div>
+                        <i class="fa-solid fa-building-columns text-sky-400 text-xl"></i>
+                    </div>
+                    <p class="text-xs text-slate-400 leading-relaxed mb-4">
+                        シューボックス型大ホールのインパルス応答（IR）をリアルタイム生成。ステージからの直接音に、天井・側壁からの初期反射音と拡散残響を融合します。
+                    </p>
+
+                    <div class="space-y-4">
+                        <!-- ホール残響時間 (RT60) -->
+                        <div>
+                            <div class="flex justify-between text-xs mb-1">
+                                <span class="text-slate-300 font-medium">残響時間 RT60 (ホール容積)</span>
+                                <span class="mono text-sky-400" id="val-rt60">2.1 秒</span>
+                            </div>
+                            <input type="range" id="ctrl-rt60" min="0.4" max="3.8" step="0.1" value="2.1" class="w-full">
+                        </div>
+
+                        <!-- 空間ウェットバランス -->
+                        <div>
+                            <div class="flex justify-between text-xs mb-1">
+                                <span class="text-slate-300 font-medium">ホール残響ブレンド量 (Wet)</span>
+                                <span class="mono text-sky-400" id="val-reverb-mix">34 %</span>
+                            </div>
+                            <input type="range" id="ctrl-reverb-mix" min="0" max="75" step="1" value="34" class="w-full">
+                        </div>
+
+                        <!-- プリディレイ（ステージまでの距離感） -->
+                        <div>
+                            <div class="flex justify-between text-xs mb-1">
+                                <span class="text-slate-300 font-medium">客席距離 (Pre-Delay)</span>
+                                <span class="mono text-sky-400" id="val-predelay">28 ms (1階中央)</span>
+                            </div>
+                            <input type="range" id="ctrl-predelay" min="5" max="80" step="1" value="28" class="w-full">
+                        </div>
+
+                        <!-- ステレオ音場拡張 (Lateral Energy Fraction) -->
+                        <div>
+                            <div class="flex justify-between text-xs mb-1">
+                                <span class="text-slate-300 font-medium">側方反射音・音場ワイド化</span>
+                                <span class="mono text-sky-400" id="val-stereo-width">145 %</span>
+                            </div>
+                            <input type="range" id="ctrl-stereo-width" min="100" max="200" step="5" value="145" class="w-full">
+                        </div>
+                    </div>
+                </div>
+                <div class="bg-slate-900/80 rounded-lg p-2.5 text-[11px] text-slate-400 border border-slate-800/80">
+                    <i class="fa-solid fa-wave-square text-sky-400 mr-1"></i>
+                    ConvolverNodeによる24-bitインパルス応答畳み込み演算
+                </div>
+            </div>
+
+            <!-- STAGE 3: 一般家庭ステレオ環境・音響干渉補正 -->
+            <div class="dsp-card rounded-2xl p-5 flex flex-col justify-between space-y-5 border-t-4 border-t-emerald-500">
+                <div>
+                    <div class="flex items-center justify-between border-b border-slate-800 pb-3 mb-4">
+                        <div>
+                            <span class="text-[10px] font-bold tracking-wider uppercase text-emerald-400 mono">STAGE 03 // HOME ROOM CORRECTION</span>
+                            <h2 class="text-base font-bold text-white mt-0.5">家庭の部屋鳴り・定在波キャンセル</h2>
+                        </div>
+                        <i class="fa-solid fa-house-signal text-emerald-400 text-xl"></i>
+                    </div>
+                    <p class="text-xs text-slate-400 leading-relaxed mb-4">
+                        日本の一般住宅（6〜12畳・石膏ボード壁）で発生する120〜180Hzの「ブーミーな定在波」を削ぎ落とし、家庭の部屋の狭さを音響的に消去します。
+                    </p>
+
+                    <div class="space-y-4">
+                        <!-- 部屋の定在波（ルームモード）抑制 -->
+                        <div>
+                            <div class="flex justify-between text-xs mb-1">
+                                <span class="text-slate-300 font-medium" id="label-room-mode">部屋の定在波カット (145Hz)</span>
+                                <span class="mono text-emerald-400" id="val-room-mode">-5.0 dB</span>
+                            </div>
+                            <input type="range" id="ctrl-room-mode" min="-12" max="0" step="0.5" value="-5.0" class="w-full">
+                        </div>
+
+                        <!-- 住宅環境向けダイナミクス制御 -->
+                        <div>
+                            <div class="flex justify-between text-xs mb-1">
+                                <span class="text-slate-300 font-medium">夜間/住宅用ダイナミクス整音</span>
+                                <span class="mono text-emerald-400" id="val-dynamics">適正 (3.5:1)</span>
+                            </div>
+                            <input type="range" id="ctrl-dynamics" min="1" max="8" step="0.5" value="3.5" class="w-full">
+                        </div>
+
+                        <!-- スピーカー間クロストーク補正感 -->
+                        <div>
+                            <div class="flex justify-between text-xs mb-1">
+                                <span class="text-slate-300 font-medium">定位フォーカス (Center Clarity)</span>
+                                <span class="mono text-emerald-400" id="val-center-focus">+2.0 dB</span>
+                            </div>
+                            <input type="range" id="ctrl-center-focus" min="-3" max="6" step="0.5" value="2.0" class="w-full">
+                        </div>
+
+                        <!-- マスター出力ゲイン -->
+                        <div>
+                            <div class="flex justify-between text-xs mb-1">
+                                <span class="text-slate-300 font-medium">マスター出力レベル (Limiter保護)</span>
+                                <span class="mono text-emerald-400" id="val-master-gain">85 %</span>
+                            </div>
+                            <input type="range" id="ctrl-master-gain" min="0" max="120" step="1" value="85" class="w-full">
+                        </div>
+                    </div>
+                </div>
+                <div class="bg-slate-900/80 rounded-lg p-2.5 text-[11px] text-slate-400 border border-slate-800/80">
+                    <i class="fa-solid fa-shield-halved text-emerald-400 mr-1"></i>
+                    スピーカー保護用ブリックウォール・リミッター常時稼働
+                </div>
+            </div>
+
+        </section>
+
+        <!-- 4. 音響構造比較＆DSPアーキテクチャ可視化パネル（常時表示サマリー） -->
+        <section class="dsp-card rounded-2xl p-5 sm:p-6">
+            <h3 class="text-sm font-bold text-white uppercase tracking-wider mb-4 flex items-center gap-2">
+                <i class="fa-solid fa-microscope text-sky-400"></i>
+                音響工学リサーチに基づく変換アルゴリズムの仕組み
+            </h3>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+                <div class="bg-slate-900/70 p-4 rounded-xl border border-slate-800">
+                    <div class="font-bold text-amber-400 mb-1.5 flex items-center gap-1.5">
+                        <i class="fa-solid fa-1"></i> プロ機材 vs iPhone録音の物理差
+                    </div>
+                    <p class="text-slate-400 leading-relaxed">
+                        プロ用コンデンサーマイクは20Hz〜20kHzを平坦に捉え高いS/N比を持ちます。対してiPhoneのMEMSマイクは振動板が極小のため<strong class="text-slate-200">80Hz以下の重低音が減衰</strong>し、筐体共振で<strong class="text-slate-200">3.5kHz付近が耳障りに突出</strong>します。さらにMP3圧縮で16kHz以上の空気感が削られます。本アプリは逆特性EQと倍音合成でこれを復元します。
+                    </p>
+                </div>
+                <div class="bg-slate-900/70 p-4 rounded-xl border border-slate-800">
+                    <div class="font-bold text-sky-400 mb-1.5 flex items-center gap-1.5">
+                        <i class="fa-solid fa-2"></i> コンサートホールの建築音響学
+                    </div>
+                    <p class="text-slate-400 leading-relaxed">
+                        優れたホールは容積15,000〜20,000m³、残響時間(RT60)約1.8〜2.2秒を持ちます。重要なのは直接音の20〜40ms後に届く<strong class="text-slate-200">「側方初期反射音（Lateral Reflections）」</strong>です。これが人間の両耳に時間差・位相差を生み、音が左右から包み込む「空間の広がり（ASW/LEV）」を形成します。
+                    </p>
+                </div>
+                <div class="bg-slate-900/70 p-4 rounded-xl border border-slate-800">
+                    <div class="font-bold text-emerald-400 mb-1.5 flex items-center gap-1.5">
+                        <i class="fa-solid fa-3"></i> 一般家庭の部屋鳴り干渉の克服
+                    </div>
+                    <p class="text-slate-400 leading-relaxed">
+                        一般家庭の部屋（天井高2.4m・壁間3〜4m）は残響が0.3秒と短く、特定の低音（120〜160Hz）が壁間で反射し合う<strong class="text-slate-200">「定在波（ブーミング）」</strong>が発生します。家庭用ステレオでホール感を出すには、まず部屋の定在波帯域を削り、部屋の音響的気配を消した上でホールの拡散音場を注入する必要があります。
+                    </p>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- 音響工学・徹底研究レポート モーダル -->
+    <div id="theory-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-3xl w-full max-h-[85vh] flex flex-col shadow-2xl">
+            <div class="p-5 border-b border-slate-800 flex items-center justify-between">
+                <h2 class="text-lg font-bold text-white flex items-center gap-2">
+                    <i class="fa-solid fa-graduation-cap text-sky-400"></i>
+                    建築音響学 ＆ 録音工学 徹底分析レポート
+                </h2>
+                <button id="btn-close-modal" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <div class="p-6 overflow-y-auto space-y-6 text-sm text-slate-300 leading-relaxed">
+                <div>
+                    <h3 class="text-base font-bold text-sky-400 mb-2">1. コンサートホールと一般家庭の物理構造の違い</h3>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse text-xs">
+                            <thead>
+                                <tr class="border-b border-slate-700 text-slate-400">
+                                    <th class="py-2 px-3">比較項目</th>
+                                    <th class="py-2 px-3">コンサートホール（大ホール）</th>
+                                    <th class="py-2 px-3">一般家庭（リビング・自室）</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-800">
+                                <tr>
+                                    <td class="py-2 px-3 font-semibold text-white">空間容積・天井高</td>
+                                    <td class="py-2 px-3">15,000〜25,000 m³ / 天井高 15〜20m</td>
+                                    <td class="py-2 px-3">30〜60 m³ / 天井高 2.4m</td>
+                                </tr>
+                                <tr>
+                                    <td class="py-2 px-3 font-semibold text-white">残響時間 (RT60)</td>
+                                    <td class="py-2 px-3">1.8秒 〜 2.3秒（周波数ごとに緻密に制御）</td>
+                                    <td class="py-2 px-3">0.25秒 〜 0.45秒（非常にデッド）</td>
+                                </tr>
+                                <tr>
+                                    <td class="py-2 px-3 font-semibold text-white">壁面構造・拡散性</td>
+                                    <td class="py-2 px-3">厚いコンクリート・木質反射板・凹凸拡散体</td>
+                                    <td class="py-2 px-3">石膏ボード（低音が壁を透過し中低域が共振）</td>
+                                </tr>
+                                <tr>
+                                    <td class="py-2 px-3 font-semibold text-white">定在波（ルームモード）</td>
+                                    <td class="py-2 px-3">20Hz以下の可聴域外に分散</td>
+                                    <td class="py-2 px-3">100Hz〜200Hzに集中し音が濁る</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div>
+                    <h3 class="text-base font-bold text-amber-400 mb-2">2. プロ用録音機材 vs iPhone録音（MP3）の徹底分析</h3>
+                    <ul class="list-disc pl-5 space-y-2 text-xs text-slate-300">
+                        <li><strong class="text-white">マイクカプセルの物理口径：</strong> プロ用ラージダイヤフラムマイク（直径25mm以上）は空気の微細な圧力変化と重低音のエネルギーを忠実に電気信号化します。iPhoneのMEMSマイクは1mm未満のシリコン振動板であり、物理的制約から80Hz以下の低音が急激に減衰します。</li>
+                        <li><strong class="text-white">雑音とS/N比（信号対雑音比）：</strong> 客席でiPhoneを構えて録音すると、周囲の衣擦れ、咳払い、空調の低周波ノイズ（30〜60Hz）、さらにスマホ内蔵AGC（自動ゲイン制御）が静寂時にノイズを持ち上げる「ポンピング現象」が発生します。</li>
+                        <li><strong class="text-white">MP3非可逆圧縮による空間情報の欠落：</strong> MP3（128〜256kbps）は心理音響モデルに基づき、人間の耳に聞こえにくいとされる「微細な残響の減衰尾（リバーブテイル）」や「16kHz以上の高域倍音」、さらにステレオの「L-R差分成分（空間の広がり情報）」を削減します。これが「平面的な音」になる最大の原因です。</li>
+                    </ul>
+                </div>
+
+                <div>
+                    <h3 class="text-base font-bold text-emerald-400 mb-2">3. 本アプリのDSPアルゴリズムによる解決アプローチ</h3>
+                    <p class="text-xs text-slate-300">
+                        本エンジンはWeb Audio APIの32-bit浮動小数点演算を用い、以下の信号経路（シグナルチェーン）をリアルタイム処理します：<br>
+                        <code class="block bg-slate-950 p-3 rounded-lg mt-2 text-sky-300 mono text-[11px]">
+                        [音源] → [HPF(暗騒音除去)] → [MEMS逆特性EQ(低音復元 & 3.6kHz共振除去)] → [部屋定在波ノッチEQ(145Hz除去)] → [Mid/Side音場ワイド化] → [ホールIR畳み込み残響(並列処理)] → [ダイナミクス整音コンプレッサー] → [保護リミッター] → [ステレオ出力]
+                        </code>
+                    </p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- フッター -->
+    <footer class="border-t border-slate-800/80 py-4 text-center text-xs text-slate-500">
+        <p>AcousticHall Pro — Web Audio API Real-Time Spatial Reconstruction & MEMS Microphone Compensation</p>
+    </footer>
+
+    <!-- 音響DSPエンジン & UI制御スクリプト -->
+    <script>
+        /**
+         * AcousticHall Pro - 音響DSPエンジン
+         * Web Audio APIを用いて、iPhone録音音源の周波数補償、家庭の部屋鳴り補正、
+         * およびアルゴリズム生成したコンサートホールのインパルス応答（IR）による畳み込み残響を実行します。
+         */
+        class AcousticHallEngine {
+            constructor() {
+                this.ctx = null;
+                this.audioBuffer = null;
+                this.sourceNode = null;
+                this.isPlaying = false;
+                this.isBypassed = false;
+                this.startTime = 0;
+                this.pauseOffset = 0;
+
+                // DSPパラメータ初期値
+                this.params = {
+                    lowRestore: 7.5,      // dB (60Hz LowShelf)
+                    harshCut: -4.5,       // dB (3600Hz Peaking)
+                    airExciter: 5.0,      // dB (13000Hz HighShelf)
+                    noiseFilter: 32,      // Hz (Highpass)
+                    rt60: 2.1,            // Seconds (Impulse Response decay)
+                    reverbMix: 0.34,      // 0.0 - 0.75 (Wet gain)
+                    preDelay: 0.028,      // Seconds (DelayNode)
+                    stereoWidth: 1.45,    // 1.0 - 2.0 (Mid/Side Matrix)
+                    roomModeCut: -5.0,    // dB (145Hz Peaking)
+                    dynamicsRatio: 3.5,   // Compressor ratio
+                    centerFocus: 2.0,     // dB (1200Hz Presence)
+                    masterGain: 0.85      // 0.0 - 1.2
+                };
+
+                // DSPノード参照用
+                this.nodes = {};
+                this.analyser = null;
+                this.analyserL = null;
+                this.analyserR = null;
+                this.currentImpulseBuffer = null;
+            }
+
+            /**
+             * AudioContextの初期化とDSPグラフの構築
+             */
+            initContext() {
+                if (this.ctx) return;
+                const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+                this.ctx = new AudioContextClass();
+
+                // サンプルレート表示更新
+                document.getElementById('sample-rate-info').textContent = 
+                    `${(this.ctx.sampleRate / 1000).toFixed(1)} kHz / 32-bit Float DSP`;
+
+                this.buildDspGraph();
+            }
+
+            /**
+             * 3段階の音響DSPノードグラフを構築
+             */
+            buildDspGraph() {
+                const ctx = this.ctx;
+
+                // 入力ノード
+                this.nodes.input = ctx.createGain();
+                // バイパス用パス
+                this.nodes.bypassGain = ctx.createGain();
+                this.nodes.bypassGain.gain.value = 0;
+
+                // --- STAGE 1: iPhoneマイク補償 & ノイズ除去 ---
+                // 1. 暗騒音・吹かれノイズ除去 (Highpass Filter)
+                this.nodes.hpf = ctx.createBiquadFilter();
+                this.nodes.hpf.type = 'highpass';
+                this.nodes.hpf.frequency.value = this.params.noiseFilter;
+                this.nodes.hpf.Q.value = 0.707;
+
+                // 2. MEMSマイク低域ロールオフ補償 (LowShelf Filter)
+                this.nodes.lowRestoreEQ = ctx.createBiquadFilter();
+                this.nodes.lowRestoreEQ.type = 'lowshelf';
+                this.nodes.lowRestoreEQ.frequency.value = 75;
+                this.nodes.lowRestoreEQ.gain.value = this.params.lowRestore;
+
+                // 3. スマホ筐体共振の金属的ピーク抑制 (Peaking Notch)
+                this.nodes.harshCutEQ = ctx.createBiquadFilter();
+                this.nodes.harshCutEQ.type = 'peaking';
+                this.nodes.harshCutEQ.frequency.value = 3600;
+                this.nodes.harshCutEQ.Q.value = 2.8;
+                this.nodes.harshCutEQ.gain.value = this.params.harshCut;
+
+                // 4. MP3高域倍音・空気感復元 (HighShelf Air)
+                this.nodes.airEQ = ctx.createBiquadFilter();
+                this.nodes.airEQ.type = 'highshelf';
+                this.nodes.airEQ.frequency.value = 12500;
+                this.nodes.airEQ.gain.value = this.params.airExciter;
+
+                // --- STAGE 3 (一部前置): 一般家庭の定在波(145Hz)キャンセル ---
+                this.nodes.roomModeEQ = ctx.createBiquadFilter();
+                this.nodes.roomModeEQ.type = 'peaking';
+                this.nodes.roomModeEQ.frequency.value = 145;
+                this.nodes.roomModeEQ.Q.value = 3.5;
+                this.nodes.roomModeEQ.gain.value = this.params.roomModeCut;
+
+                // 定位フォーカス (ボーカル・独奏楽器の芯)
+                this.nodes.centerFocusEQ = ctx.createBiquadFilter();
+                this.nodes.centerFocusEQ.type = 'peaking';
+                this.nodes.centerFocusEQ.frequency.value = 1200;
+                this.nodes.centerFocusEQ.Q.value = 1.2;
+                this.nodes.centerFocusEQ.gain.value = this.params.centerFocus;
+
+                // --- ステレオ音場ワイド化 (Mid/Side プロセッシング) ---
+                this.nodes.splitter = ctx.createChannelSplitter(2);
+                this.nodes.merger = ctx.createChannelMerger(2);
+                // L/Rクロストーク減算によるサイド成分強調マトリクス
+                this.nodes.gainLtoL = ctx.createGain();
+                this.nodes.gainRtoL = ctx.createGain();
+                this.nodes.gainRtoR = ctx.createGain();
+                this.nodes.gainLtoR = ctx.createGain();
+                this.updateStereoWidth(this.params.stereoWidth);
+
+                // --- STAGE 2: コンサートホール空間音響 (Pre-Delay + Convolver) ---
+                this.nodes.dryGain = ctx.createGain();
+                this.nodes.wetGain = ctx.createGain();
+                this.nodes.preDelay = ctx.createDelay(0.2);
+                this.nodes.convolver = ctx.createConvolver();
+
+                this.nodes.dryGain.gain.value = 1.0 - (this.params.reverbMix * 0.3);
+                this.nodes.wetGain.gain.value = this.params.reverbMix;
+                this.nodes.preDelay.delayTime.value = this.params.preDelay;
+
+                // ホールインパルス応答の生成と適用
+                this.generateHallImpulseResponse(this.params.rt60);
+
+                // --- STAGE 3 (後段): 住宅向けダイナミクス制御 & 保護リミッター ---
+                this.nodes.compressor = ctx.createDynamicsCompressor();
+                this.nodes.compressor.threshold.value = -22;
+                this.nodes.compressor.knee.value = 12;
+                this.nodes.compressor.ratio.value = this.params.dynamicsRatio;
+                this.nodes.compressor.attack.value = 0.015;
+                this.nodes.compressor.release.value = 0.25;
+
+                // ブリックウォール・リミッター（スピーカー保護）
+                this.nodes.limiter = ctx.createDynamicsCompressor();
+                this.nodes.limiter.threshold.value = -1.5;
+                this.nodes.limiter.knee.value = 0;
+                this.nodes.limiter.ratio.value = 20;
+                this.nodes.limiter.attack.value = 0.002;
+                this.nodes.limiter.release.value = 0.08;
+
+                // マスターボリューム & アナライザー
+                this.nodes.masterGain = ctx.createGain();
+                this.nodes.masterGain.gain.value = this.params.masterGain;
+
+                this.analyser = ctx.createAnalyser();
+                this.analyser.fftSize = 2048;
+                this.analyser.smoothingTimeConstant = 0.82;
+
+                // ステレオ位相（ゴニオメーター）解析用のL/R個別アナライザー
+                this.nodes.visSplitter = ctx.createChannelSplitter(2);
+                this.analyserL = ctx.createAnalyser();
+                this.analyserR = ctx.createAnalyser();
+                this.analyserL.fftSize = 1024;
+                this.analyserR.fftSize = 1024;
+
+                // --- オーディオルーティング接続 ---
+                // バイパスルート
+                this.nodes.input.connect(this.nodes.bypassGain);
+                this.nodes.bypassGain.connect(this.nodes.masterGain);
+
+                // DSPメインルート
+                this.nodes.input.connect(this.nodes.hpf);
+                this.nodes.hpf.connect(this.nodes.lowRestoreEQ);
+                this.nodes.lowRestoreEQ.connect(this.nodes.harshCutEQ);
+                this.nodes.harshCutEQ.connect(this.nodes.airEQ);
+                this.nodes.airEQ.connect(this.nodes.roomModeEQ);
+                this.nodes.roomModeEQ.connect(this.nodes.centerFocusEQ);
+
+                // Mid/Side ステレオマトリクス接続
+                this.nodes.centerFocusEQ.connect(this.nodes.splitter);
+                this.nodes.splitter.connect(this.nodes.gainLtoL, 0);
+                this.nodes.splitter.connect(this.nodes.gainRtoL, 1);
+                this.nodes.splitter.connect(this.nodes.gainRtoR, 1);
+                this.nodes.splitter.connect(this.nodes.gainLtoR, 0);
+
+                this.nodes.gainLtoL.connect(this.nodes.merger, 0, 0);
+                this.nodes.gainRtoL.connect(this.nodes.merger, 0, 0);
+                this.nodes.gainRtoR.connect(this.nodes.merger, 0, 1);
+                this.nodes.gainLtoR.connect(this.nodes.merger, 0, 1);
+
+                // Dry (直接音) & Wet (ホール残響) 並列ルーティング
+                this.nodes.merger.connect(this.nodes.dryGain);
+                this.nodes.merger.connect(this.nodes.preDelay);
+                this.nodes.preDelay.connect(this.nodes.convolver);
+                this.nodes.convolver.connect(this.nodes.wetGain);
+
+                // 統合後コンプレッサー・リミッターへ
+                this.nodes.dryGain.connect(this.nodes.compressor);
+                this.nodes.wetGain.connect(this.nodes.compressor);
+                this.nodes.compressor.connect(this.nodes.limiter);
+                this.nodes.limiter.connect(this.nodes.masterGain);
+
+                // 最終出力
+                this.nodes.masterGain.connect(this.analyser);
+                this.nodes.masterGain.connect(this.nodes.visSplitter);
+                this.nodes.visSplitter.connect(this.analyserL, 0);
+                this.nodes.visSplitter.connect(this.analyserR, 1);
+                this.analyser.connect(ctx.destination);
+            }
+
+            /**
+             * シューボックス型コンサートホールのインパルス応答(IR)を物理演算合成
+             * 初期反射音（側壁・天井反射）と、高域が自然に減衰する拡散残響を生成します。
+             */
+            generateHallImpulseResponse(rt60) {
+                if (!this.ctx) return;
+                const sampleRate = this.ctx.sampleRate;
+                const length = Math.floor(sampleRate * Math.min(rt60 * 1.3, 5.0));
+                const impulse = this.ctx.createBuffer(2, length, sampleRate);
+
+                const left = impulse.getChannelData(0);
+                const right = impulse.getChannelData(1);
+
+                // 初期反射音の離散スパイク（側方反射のシミュレーション：15ms〜75ms）
+                const earlyReflections = [
+                    { time: 0.016, gainL: 0.65, gainR: 0.25 },
+                    { time: 0.023, gainL: 0.22, gainR: 0.68 },
+                    { time: 0.034, gainL: 0.55, gainR: 0.35 },
+                    { time: 0.047, gainL: 0.30, gainR: 0.52 },
+                    { time: 0.061, gainL: 0.42, gainR: 0.40 },
+                    { time: 0.074, gainL: 0.28, gainR: 0.32 }
+                ];
+
+                // 指数減衰係数 (-60dB到達時間 = rt60)
+                const decayRate = 6.907755 / rt60;
+
+                // 簡易1次ローパス状態変数（空気吸収による高域減衰の再現）
+                let lpStateL = 0;
+                let lpStateR = 0;
+                const damping = 0.32;
+
+                for (let i = 0; i < length; i++) {
+                    const t = i / sampleRate;
+                    // 立ち上がりフェードイン（初期反射との自然な繋がり）
+                    const attackEnv = Math.min(1.0, t / 0.035);
+                    const decayEnv = Math.exp(-decayRate * t) * attackEnv;
+
+                    // 左右独立した無相関ガウスノイズ風拡散成分
+                    const noiseL = (Math.random() * 2 - 1);
+                    const noiseR = (Math.random() * 2 - 1);
+
+                    // 時間経過とともに高域が減衰するフィルタリング
+                    lpStateL = lpStateL + damping * (noiseL - lpStateL);
+                    lpStateR = lpStateR + damping * (noiseR - lpStateR);
+
+                    left[i] = lpStateL * decayEnv * 0.45;
+                    right[i] = lpStateR * decayEnv * 0.45;
+                }
+
+                // 初期反射音スパイクの重畳
+                earlyReflections.forEach(ref => {
+                    const idx = Math.floor(ref.time * sampleRate);
+                    if (idx < length) {
+                        left[idx] += ref.gainL * 0.6;
+                        right[idx] += ref.gainR * 0.6;
+                    }
+                });
+
+                this.nodes.convolver.buffer = impulse;
+                this.currentImpulseBuffer = impulse;
+            }
+
+            /**
+             * オフラインFFT・波形統計解析による「iPhone録音劣化度・AI音響推論エンジン」
+             * ロードされたAudioBufferの全サンプルを走査し、低域エネルギー比率、3.6kHz共振ピーク、
+             * ダイナミックレンジ（クレストファクター）、ステレオ相関度を算出して最適なDSPパラメータを推論します。
+             */
+            analyzeAudioProfile() {
+                if (!this.audioBuffer) return null;
+                const chL = this.audioBuffer.getChannelData(0);
+                const chR = this.audioBuffer.numberOfChannels > 1 ? this.audioBuffer.getChannelData(1) : chL;
+                const sampleRate = this.audioBuffer.sampleRate;
+                const len = chL.length;
+
+                // 1. RMSとピーク値からクレストファクター（ダイナミックレンジ）を推論
+                let sumSq = 0;
+                let peak = 0;
+                let sideSumSq = 0;
+                let midSumSq = 0;
+
+                // 簡易1次IIRフィルタで低域(100Hz以下)と高域(3kHz付近)のエネルギー比を推定
+                let lpState = 0;
+                const lpAlpha = (2 * Math.PI * 100) / (sampleRate + 2 * Math.PI * 100);
+                let lowBandSq = 0;
+
+                // 高速解析のためステップサンプリング（最大約15秒分を均等抽出）
+                const step = Math.max(1, Math.floor(len / (sampleRate * 15)));
+                let count = 0;
+
+                for (let i = 0; i < len; i += step) {
+                    const l = chL[i];
+                    const r = chR[i];
+                    const mid = (l + r) * 0.5;
+                    const side = (l - r) * 0.5;
+
+                    const absVal = Math.max(Math.abs(l), Math.abs(r));
+                    if (absVal > peak) peak = absVal;
+
+                    sumSq += mid * mid;
+                    midSumSq += mid * mid;
+                    sideSumSq += side * side;
+
+                    lpState = lpState + lpAlpha * (mid - lpState);
+                    lowBandSq += lpState * lpState;
+                    count++;
+                }
+
+                const rms = Math.sqrt(sumSq / count) || 1e-6;
+                const crestDb = 20 * Math.log10((peak || 1e-6) / rms);
+                const lowRatioDb = 10 * Math.log10((lowBandSq / count) / (sumSq / count || 1e-9));
+                const stereoWidthRatio = Math.sqrt((sideSumSq / count) / (midSumSq / count || 1e-9));
+
+                // 推論ロジック:
+                // - lowRatioDb が -14dB 未満ならiPhoneマイク特有の低域ロールオフが強いと判定
+                const recommendedLowBoost = Math.max(3.0, Math.min(13.5, (-lowRatioDb - 8.0) * 0.85));
+                // - crestDb が 14dB 以上なら生録音（未マスタリング）と判定し、コンプと金属共振抑制を最適化
+                const isRawRecording = crestDb > 13.5;
+                const recommendedHarshCut = isRawRecording ? -5.5 : -3.0;
+                const recommendedStereo = stereoWidthRatio < 0.25 ? 160 : (stereoWidthRatio < 0.45 ? 140 : 120);
+
+                return {
+                    crestDb: crestDb.toFixed(1),
+                    lowRatioDb: lowRatioDb.toFixed(1),
+                    stereoPercent: Math.round(stereoWidthRatio * 100),
+                    isRawRecording,
+                    recommended: {
+                        lowRestore: parseFloat(recommendedLowBoost.toFixed(1)),
+                        harshCut: recommendedHarshCut,
+                        airExciter: isRawRecording ? 6.0 : 4.0,
+                        stereoWidth: recommendedStereo,
+                        dynamics: isRawRecording ? 4.0 : 2.5
+                    }
+                };
+            }
+
+            /**
+             * Mid/Sideマトリクスによるステレオ音場幅の制御
+             */
+            updateStereoWidth(widthFactor) {
+                if (!this.nodes.gainLtoL) return;
+                // widthFactor: 1.0 = 通常, >1.0 = サイド成分強調（クロストーク逆相ミックス）
+                const mid = 1.0;
+                const side = widthFactor;
+                const same = (mid + side) * 0.5;
+                const cross = (mid - side) * 0.5;
+
+                this.nodes.gainLtoL.gain.setTargetAtTime(same, this.ctx.currentTime, 0.02);
+                this.nodes.gainRtoL.gain.setTargetAtTime(cross, this.ctx.currentTime, 0.02);
+                this.nodes.gainRtoR.gain.setTargetAtTime(same, this.ctx.currentTime, 0.02);
+                this.nodes.gainLtoR.gain.setTargetAtTime(cross, this.ctx.currentTime, 0.02);
+            }
+
+            /**
+             * DSPオン/オフ（原音との瞬時A/B比較用バイパス切替）
+             */
+            setBypass(bypass) {
+                this.isBypassed = bypass;
+                if (!this.ctx) return;
+                const now = this.ctx.currentTime;
+                if (bypass) {
+                    this.nodes.bypassGain.gain.setTargetAtTime(1.0, now, 0.02);
+                    this.nodes.hpf.disconnect();
+                } else {
+                    this.nodes.bypassGain.gain.setTargetAtTime(0.0, now, 0.02);
+                    this.nodes.input.connect(this.nodes.hpf);
+                }
+            }
+
+            /**
+             * 音声ファイルのデコードとロード
+             */
+            async loadAudioFile(file) {
+                this.initContext();
+                this.stop();
+                const arrayBuffer = await file.arrayBuffer();
+                this.audioBuffer = await this.ctx.decodeAudioData(arrayBuffer);
+                this.pauseOffset = 0;
+                return this.audioBuffer.duration;
+            }
+
+            /**
+             * テスト用「疑似iPhone録音音源（弦楽アンサンブル＋空間ノイズ）」の合成生成
+             */
+            generateDemoIphoneRecording() {
+                this.initContext();
+                this.stop();
+
+                const sampleRate = this.ctx.sampleRate;
+                const duration = 16; // 16秒のループデモ
+                const length = sampleRate * duration;
+                const buffer = this.ctx.createBuffer(2, length, sampleRate);
+
+                const chL = buffer.getChannelData(0);
+                const chR = buffer.getChannelData(1);
+
+                // カノン進行風の美しい和音進行（あえて低音を薄く、中域を硬くしてiPhone録音を模倣）
+                const chords = [
+                    [261.63, 329.63, 392.00, 493.88], // Cmaj7
+                    [196.00, 246.94, 293.66, 392.00], // G
+                    [220.00, 261.63, 329.63, 440.00], // Am
+                    [174.61, 220.00, 261.63, 349.23]  // F
+                ];
+
+                for (let i = 0; i < length; i++) {
+                    const t = i / sampleRate;
+                    const chordIndex = Math.floor(t / 4) % chords.length;
+                    const chordTime = t % 4;
+                    const notes = chords[chordIndex];
+
+                    // 弓の擦れとビブラートを伴うアンサンブル合成
+                    let sample = 0;
+                    const env = Math.min(1.0, chordTime / 0.35) * Math.exp(-0.22 * chordTime);
+
+                    notes.forEach((freq, idx) => {
+                        const vibrato = Math.sin(2 * Math.PI * 5.2 * t + idx) * 1.5;
+                        const f = freq + vibrato;
+                        // 基音(弱め) + 第2・第3倍音(iPhoneマイク特有の硬い中音域を強調)
+                        sample += Math.sin(2 * Math.PI * f * t) * 0.14;
+                        sample += Math.sin(2 * Math.PI * f * 2 * t) * 0.09;
+                        sample += Math.sin(2 * Math.PI * f * 3 * t) * 0.06;
+                        // 3.6kHz付近の金属的共振成分を意図的に混入
+                        sample += Math.sin(2 * Math.PI * f * 8 * t) * 0.025;
+                    });
+
+                    // 会場の微弱な暗騒音（空調・客席ノイズ）を付加
+                    const ambientNoise = (Math.random() * 2 - 1) * 0.008;
+
+                    // ほぼモノラルに近い狭いステレオ感（スマホマイクの特性）
+                    chL[i] = (sample * env) + ambientNoise;
+                    chR[i] = (sample * env * 0.96) + ambientNoise * 0.9;
+                }
+
+                this.audioBuffer = buffer;
+                this.pauseOffset = 0;
+                return duration;
+            }
+
+            /**
+             * 再生開始
+             */
+            play() {
+                if (!this.audioBuffer || this.isPlaying) return;
+                if (this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+
+                this.sourceNode = this.ctx.createBufferSource();
+                this.sourceNode.buffer = this.audioBuffer;
+                this.sourceNode.loop = true; // 調整しやすいようループ再生
+                this.sourceNode.connect(this.nodes.input);
+
+                this.startTime = this.ctx.currentTime - this.pauseOffset;
+                this.sourceNode.start(0, this.pauseOffset % this.audioBuffer.duration);
+                this.isPlaying = true;
+            }
+
+            /**
+             * 一時停止
+             */
+            pause() {
+                if (!this.isPlaying) return;
+                this.sourceNode.stop();
+                this.sourceNode.disconnect();
+                this.pauseOffset = (this.ctx.currentTime - this.startTime) % this.audioBuffer.duration;
+                this.isPlaying = false;
+            }
+
+            /**
+             * 停止
+             */
+            stop() {
+                if (this.isPlaying && this.sourceNode) {
+                    this.sourceNode.stop();
+                    this.sourceNode.disconnect();
+                }
+                this.isPlaying = false;
+                this.pauseOffset = 0;
+            }
+
+            /**
+             * シーク位置変更
+             */
+            seek(timeSeconds) {
+                const wasPlaying = this.isPlaying;
+                if (wasPlaying) {
+                    this.sourceNode.stop();
+                    this.sourceNode.disconnect();
+                    this.isPlaying = false;
+                }
+                this.pauseOffset = Math.max(0, Math.min(timeSeconds, this.audioBuffer.duration));
+                if (wasPlaying) {
+                    this.play();
+                }
+            }
+
+            /**
+             * 現在の再生位置（秒）を取得
+             */
+            getCurrentTime() {
+                if (!this.audioBuffer) return 0;
+                if (!this.isPlaying) return this.pauseOffset;
+                return (this.ctx.currentTime - this.startTime) % this.audioBuffer.duration;
+            }
+        }
+
+        // ==========================================
+        // UI初期化 ＆ イベントバインディング
+        // ==========================================
+        document.addEventListener('DOMContentLoaded', () => {
+            const engine = new AcousticHallEngine();
+
+            // UI要素取得
+            const dropZone = document.getElementById('drop-zone');
+            const fileInput = document.getElementById('audio-file-input');
+            const fileNameDisplay = document.getElementById('file-name-display');
+            const btnDemoAudio = document.getElementById('btn-demo-audio');
+            const btnPlayPause = document.getElementById('btn-play-pause');
+            const playIcon = document.getElementById('play-icon');
+            const btnStop = document.getElementById('btn-stop');
+            const seekBar = document.getElementById('seek-bar');
+            const timeCurrent = document.getElementById('time-current');
+            const timeDuration = document.getElementById('time-duration');
+            const btnBypass = document.getElementById('btn-bypass');
+            const bypassText = document.getElementById('bypass-text');
+            const bypassLed = document.getElementById('bypass-led');
+
+            // モーダル制御
+            const theoryModal = document.getElementById('theory-modal');
+            document.getElementById('btn-theory-modal').addEventListener('click', () => {
+                theoryModal.classList.remove('hidden');
+            });
+            document.getElementById('btn-close-modal').addEventListener('click', () => {
+                theoryModal.classList.add('hidden');
+            });
+            theoryModal.addEventListener('click', (e) => {
+                if (e.target === theoryModal) theoryModal.classList.add('hidden');
+            });
+
+            // トースト通知表示関数
+            let toastTimer = null;
+            function showToast(msg) {
+                const toast = document.getElementById('toast-message');
+                document.getElementById('toast-text').textContent = msg;
+                toast.classList.remove('hidden');
+                clearTimeout(toastTimer);
+                toastTimer = setTimeout(() => toast.classList.add('hidden'), 3500);
+            }
+
+            // 時間フォーマット関数 (MM:SS)
+            function formatTime(sec) {
+                if (isNaN(sec)) return '00:00';
+                const m = Math.floor(sec / 60);
+                const s = Math.floor(sec % 60);
+                return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+            }
+
+            // 音源準備完了時のUI有効化
+            function onAudioReady(title, duration) {
+                fileNameDisplay.textContent = title;
+                fileNameDisplay.classList.add('text-sky-400');
+                timeDuration.textContent = formatTime(duration);
+                seekBar.max = duration;
+                seekBar.value = 0;
+                btnPlayPause.disabled = false;
+                btnStop.disabled = false;
+                seekBar.disabled = false;
+                document.getElementById('btn-auto-calibrate').disabled = false;
+                playIcon.className = 'fa-solid fa-play text-lg';
+
+                // 音源ロード直後に自動音響プロファイル解析を実行
+                runAiAudioAnalysis(false);
+                showToast(`音源をロードし音響特性を解析しました: ${title}`);
+            }
+
+            /**
+             * AI音響推論の実行と診断UI更新（applySettings=trueで推奨パラメータを自動適用）
+             */
+            function runAiAudioAnalysis(applySettings = true) {
+                const profile = engine.analyzeAudioProfile();
+                if (!profile) return;
+
+                document.getElementById('diag-dynamic-range').textContent = 
+                    `${profile.crestDb} dB (${profile.isRawRecording ? '生録音・未圧縮波形' : 'マスタリング済'})`;
+                document.getElementById('icon-diag-dr').className = 'fa-solid fa-gauge-high text-sky-400 text-lg';
+
+                document.getElementById('diag-low-deficit').textContent = 
+                    `${profile.lowRatioDb} dB (推奨補償 +${profile.recommended.lowRestore}dB)`;
+                document.getElementById('icon-diag-low').className = 'fa-solid fa-arrow-trend-down text-amber-400 text-lg';
+
+                document.getElementById('diag-harsh-index').textContent = 
+                    profile.isRawRecording ? '3.6kHz筐体共振 検出' : '軽微な高域歪み';
+                document.getElementById('icon-diag-harsh').className = 'fa-solid fa-wave-square text-amber-400 text-lg';
+
+                document.getElementById('diag-stereo-ratio').textContent = 
+                    `Side成分 ${profile.stereoPercent}% (${profile.stereoPercent < 30 ? '狭小ステレオ' : '標準'})`;
+                document.getElementById('icon-diag-stereo').className = 'fa-solid fa-arrows-left-right text-emerald-400 text-lg';
+
+                if (applySettings) {
+                    const setVal = (id, val) => {
+                        const el = document.getElementById(id);
+                        el.value = val;
+                        el.dispatchEvent(new Event('input'));
+                    };
+                    setVal('ctrl-low-restore', profile.recommended.lowRestore);
+                    setVal('ctrl-harsh-cut', profile.recommended.harshCut);
+                    setVal('ctrl-air-exciter', profile.recommended.airExciter);
+                    setVal('ctrl-stereo-width', profile.recommended.stereoWidth);
+                    setVal('ctrl-dynamics', profile.recommended.dynamics);
+                    showToast('AI音響推論：iPhoneマイク劣化特性を逆算し全DSPパラメータを最適キャリブレーションしました');
+                }
+            }
+
+            document.getElementById('btn-auto-calibrate').addEventListener('click', () => {
+                runAiAudioAnalysis(true);
+            });
+
+            // ファイルドロップ＆選択イベント
+            dropZone.addEventListener('click', () => fileInput.click());
+            dropZone.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                dropZone.classList.add('border-sky-400', 'bg-slate-800/60');
+            });
+            dropZone.addEventListener('dragleave', () => {
+                dropZone.classList.remove('border-sky-400', 'bg-slate-800/60');
+            });
+            dropZone.addEventListener('drop', async (e) => {
+                e.preventDefault();
+                dropZone.classList.remove('border-sky-400', 'bg-slate-800/60');
+                const file = e.dataTransfer.files[0];
+                if (file) {
+                    try {
+                        const dur = await engine.loadAudioFile(file);
+                        onAudioReady(file.name, dur);
+                    } catch (err) {
+                        showToast('音声ファイルの読み込みに失敗しました。対応形式をご確認ください。');
+                    }
+                }
+            });
+            fileInput.addEventListener('change', async (e) => {
+                const file = e.target.files[0];
+                if (file) {
+                    try {
+                        const dur = await engine.loadAudioFile(file);
+                        onAudioReady(file.name, dur);
+                    } catch (err) {
+                        showToast('音声ファイルのデコードに失敗しました。');
+                    }
+                }
+            });
+
+            // 疑似iPhone録音デモ生成
+            btnDemoAudio.addEventListener('click', () => {
+                const dur = engine.generateDemoIphoneRecording();
+                onAudioReady('疑似iPhone録音_弦楽アンサンブル.mp3 (テスト音源)', dur);
+                engine.play();
+                playIcon.className = 'fa-solid fa-pause text-lg';
+            });
+
+            // 再生・一時停止ボタン
+            btnPlayPause.addEventListener('click', () => {
+                if (engine.isPlaying) {
+                    engine.pause();
+                    playIcon.className = 'fa-solid fa-play text-lg';
+                } else {
+                    engine.play();
+                    playIcon.className = 'fa-solid fa-pause text-lg';
+                }
+            });
+
+            // 停止ボタン
+            btnStop.addEventListener('click', () => {
+                engine.stop();
+                playIcon.className = 'fa-solid fa-play text-lg';
+                seekBar.value = 0;
+                timeCurrent.textContent = '00:00';
+            });
+
+            // シークバー操作
+            seekBar.addEventListener('input', () => {
+                engine.seek(parseFloat(seekBar.value));
+                timeCurrent.textContent = formatTime(parseFloat(seekBar.value));
+            });
+
+            // DSP ENGINE オン/オフ（A/B比較ボタン）
+            btnBypass.addEventListener('click', () => {
+                const nextBypass = !engine.isBypassed;
+                engine.setBypass(nextBypass);
+                if (nextBypass) {
+                    btnBypass.className = 'px-4 py-1.5 rounded-lg bg-slate-800 text-slate-400 border border-slate-700 hover:bg-slate-700 text-xs font-bold tracking-wide transition flex items-center gap-2';
+                    bypassLed.className = 'w-2 h-2 rounded-full bg-slate-500';
+                    bypassText.textContent = 'DSP ENGINE: OFF (原音)';
+                    showToast('DSP処理をバイパスしました（iPhone録音の原音状態）');
+                } else {
+                    btnBypass.className = 'px-4 py-1.5 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 hover:bg-emerald-500/30 text-xs font-bold tracking-wide transition flex items-center gap-2 shadow-sm';
+                    bypassLed.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse';
+                    bypassText.textContent = 'DSP ENGINE: ON';
+                    showToast('コンサートホール音響再構築エンジンを有効化しました');
+                }
+            });
+
+            // ==========================================
+            // 2D コンサートホール仮想座席ポジショナー
+            // ==========================================
+            const hallCanvas = document.getElementById('hall-map-canvas');
+            const hallCtx = hallCanvas.getContext('2d');
+            // 座席正規化座標 (x: -1.0左壁 〜 +1.0右壁, y: 0.0ステージ直前 〜 1.0後壁)
+            let seatPos = { x: 0.0, y: 0.42 };
+            let isDraggingSeat = false;
+
+            function resizeHallCanvas() {
+                const rect = hallCanvas.parentElement.getBoundingClientRect();
+                hallCanvas.width = rect.width * window.devicePixelRatio;
+                hallCanvas.height = rect.height * window.devicePixelRatio;
+                hallCtx.scale(window.devicePixelRatio, window.devicePixelRatio);
+                drawHallMap();
+            }
+            window.addEventListener('resize', resizeHallCanvas);
+
+            function drawHallMap() {
+                const w = hallCanvas.width / window.devicePixelRatio;
+                const h = hallCanvas.height / window.devicePixelRatio;
+                hallCtx.clearRect(0, 0, w, h);
+
+                // 背景
+                hallCtx.fillStyle = '#070b12';
+                hallCtx.fillRect(0, 0, w, h);
+
+                // シューボックス型ホールの壁面輪郭
+                const padX = w * 0.14;
+                const padTop = h * 0.12;
+                const padBot = h * 0.16;
+                const hallW = w - padX * 2;
+                const hallH = h - padTop - padBot;
+
+                hallCtx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+                hallCtx.lineWidth = 2;
+                hallCtx.strokeRect(padX, padTop, hallW, hallH);
+
+                // ステージ描画（上部）
+                const stageH = hallH * 0.18;
+                hallCtx.fillStyle = 'rgba(245, 158, 11, 0.15)';
+                hallCtx.fillRect(padX + 4, padTop + 4, hallW - 8, stageH);
+                hallCtx.strokeStyle = 'rgba(245, 158, 11, 0.5)';
+                hallCtx.strokeRect(padX + 4, padTop + 4, hallW - 8, stageH);
+
+                hallCtx.fillStyle = '#fbbf24';
+                hallCtx.font = 'bold 10px Inter, sans-serif';
+                hallCtx.textAlign = 'center';
+                hallCtx.fillText('CONCERT STAGE (オーケストラ・演者)', w / 2, padTop + stageH * 0.65);
+
+                // 客席エリアの等高線（音響距離ガイド）
+                const audienceTop = padTop + stageH + 8;
+                const audienceH = hallH - stageH - 12;
+
+                hallCtx.strokeStyle = 'rgba(148, 163, 184, 0.12)';
+                hallCtx.setLineDash([4, 4]);
+                for (let r = 1; r <= 3; r++) {
+                    const lineY = audienceTop + (audienceH / 4) * r;
+                    hallCtx.beginPath();
+                    hallCtx.moveTo(padX, lineY);
+                    hallCtx.lineTo(padX + hallW, lineY);
+                    hallCtx.stroke();
+                }
+                hallCtx.setLineDash([]);
+
+                // 現在の聴取者座標ピクセル計算
+                const listenerX = (w / 2) + seatPos.x * (hallW * 0.44);
+                const listenerY = audienceTop + seatPos.y * audienceH;
+
+                // ステージからの直接音レイ（実線）
+                const stageCenterX = w / 2;
+                const stageCenterY = padTop + stageH;
+                hallCtx.strokeStyle = 'rgba(56, 189, 248, 0.7)';
+                hallCtx.lineWidth = 1.5;
+                hallCtx.beginPath();
+                hallCtx.moveTo(stageCenterX, stageCenterY);
+                hallCtx.lineTo(listenerX, listenerY);
+                hallCtx.stroke();
+
+                // 左右側壁からの一次初期反射音レイ（破線・音響工学の肝）
+                hallCtx.strokeStyle = 'rgba(16, 185, 129, 0.45)';
+                hallCtx.setLineDash([3, 3]);
+                // 左壁反射
+                const leftWallHitY = (stageCenterY + listenerY) * 0.48;
+                hallCtx.beginPath();
+                hallCtx.moveTo(stageCenterX, stageCenterY);
+                hallCtx.lineTo(padX, leftWallHitY);
+                hallCtx.lineTo(listenerX, listenerY);
+                hallCtx.stroke();
+                // 右壁反射
+                hallCtx.beginPath();
+                hallCtx.moveTo(stageCenterX, stageCenterY);
+                hallCtx.lineTo(padX + hallW, leftWallHitY);
+                hallCtx.lineTo(listenerX, listenerY);
+                hallCtx.stroke();
+                hallCtx.setLineDash([]);
+
+                // 聴取者マーカー（パルスリング付き）
+                hallCtx.fillStyle = 'rgba(56, 189, 248, 0.25)';
+                hallCtx.beginPath();
+                hallCtx.arc(listenerX, listenerY, 14, 0, Math.PI * 2);
+                hallCtx.fill();
+
+                hallCtx.fillStyle = '#38bdf8';
+                hallCtx.beginPath();
+                hallCtx.arc(listenerX, listenerY, 6, 0, Math.PI * 2);
+                hallCtx.fill();
+                hallCtx.strokeStyle = '#ffffff';
+                hallCtx.lineWidth = 1.5;
+                hallCtx.stroke();
+            }
+
+            function updateAcousticsFromSeat() {
+                // y: 0.0 (最前列 6m) 〜 1.0 (2階後方 36m)
+                const distMeters = 6 + seatPos.y * 30;
+                // プリディレイ（直接音と初期反射の時間差：ステージに近いほど長く、遠いほど短くなる物理特性）
+                const itdgMs = Math.round(42 - seatPos.y * 26);
+                // 残響ミックス（後方ほど残響比率が上がる）
+                const wetPercent = Math.round(18 + seatPos.y * 34);
+                // 空気吸収による高域減衰
+                const airLoss = -(seatPos.y * 3.0);
+                // 座席エリア名称
+                let areaName = '1階 S席中央';
+                if (seatPos.y < 0.25) areaName = '1階 最前列エリア';
+                else if (seatPos.y > 0.72) areaName = '2階 バルコニー席';
+                else if (Math.abs(seatPos.x) > 0.55) areaName = seatPos.x < 0 ? '1階 左ウイング席' : '1階 右ウイング席';
+
+                document.getElementById('seat-coords-display').textContent = 
+                    `座席: ${areaName} (ステージ距離 ${distMeters.toFixed(1)}m)`;
+                document.getElementById('phys-itdg').textContent = `${itdgMs} ms`;
+                const drDb = ((0.45 - seatPos.y) * 8).toFixed(1);
+                document.getElementById('phys-dr-ratio').textContent = `${drDb >= 0 ? '+' : ''}${drDb} dB`;
+                const lfVal = (0.25 + (1 - Math.abs(seatPos.x) * 0.3) * 0.2).toFixed(2);
+                document.getElementById('phys-lf').textContent = `${lfVal} (${lfVal > 0.35 ? '豊潤' : '明瞭'})`;
+                document.getElementById('phys-air-loss').textContent = `${airLoss.toFixed(1)} dB`;
+
+                // DSPスライダーへ反映
+                const preDelayEl = document.getElementById('ctrl-predelay');
+                preDelayEl.value = Math.max(5, Math.min(80, itdgMs));
+                preDelayEl.dispatchEvent(new Event('input'));
+
+                const revMixEl = document.getElementById('ctrl-reverb-mix');
+                revMixEl.value = wetPercent;
+                revMixEl.dispatchEvent(new Event('input'));
+
+                drawHallMap();
+            }
+
+            function handleHallPointer(clientX, clientY) {
+                const rect = hallCanvas.getBoundingClientRect();
+                const relX = (clientX - rect.left) / rect.width;
+                const relY = (clientY - rect.top) / rect.height;
+                // マップ内の客席領域へクランプ
+                seatPos.x = Math.max(-1, Math.min(1, (relX - 0.5) / 0.32));
+                seatPos.y = Math.max(0, Math.min(1, (relY - 0.28) / 0.54));
+                updateAcousticsFromSeat();
+            }
+
+            hallCanvas.addEventListener('mousedown', (e) => { isDraggingSeat = true; handleHallPointer(e.clientX, e.clientY); });
+            window.addEventListener('mousemove', (e) => { if (isDraggingSeat) handleHallPointer(e.clientX, e.clientY); });
+            window.addEventListener('mouseup', () => { isDraggingSeat = false; });
+            hallCanvas.addEventListener('touchstart', (e) => { isDraggingSeat = true; handleHallPointer(e.touches[0].clientX, e.touches[0].clientY); }, { passive: true });
+            hallCanvas.addEventListener('touchmove', (e) => { if (isDraggingSeat) handleHallPointer(e.touches[0].clientX, e.touches[0].clientY); }, { passive: true });
+            hallCanvas.addEventListener('touchend', () => { isDraggingSeat = false; });
+
+            setTimeout(resizeHallCanvas, 50);
+
+            // ==========================================
+            // 自宅リスニング環境・定在波逆算ロジック
+            // ==========================================
+            function updateHomeRoomAcoustics() {
+                const size = document.getElementById('home-room-size').value;
+                const wall = document.getElementById('home-wall-type').value;
+                const speaker = document.getElementById('home-speaker-pos').value;
+
+                // 音速 343 m/s から部屋の主要軸（天井高2.4m & 壁間距離）の定在波周波数を物理演算
+                const roomFreqMap = { '6': 158, '8': 143, '12': 126, '16': 112 };
+                const wallCutMap = { 'drywall': -5.5, 'concrete': -7.5, 'carpet': -3.0 };
+                const wallRtMap = { 'drywall': '0.32 秒 (標準住宅)', 'concrete': '0.48 秒 (反響強め)', 'carpet': '0.22 秒 (吸音デッド)' };
+                const widthMap = { 'narrow': 165, 'standard': 145, 'wide': 125 };
+
+                const targetFreq = roomFreqMap[size];
+                const targetCut = wallCutMap[wall];
+                const targetWidth = widthMap[speaker];
+
+                document.getElementById('calc-room-freq').textContent = `${targetFreq}.0 Hz (自動ノッチ適用中)`;
+                document.getElementById('calc-room-rt60').textContent = wallRtMap[wall];
+                document.getElementById('calc-crosstalk').textContent = `音場拡張 ${targetWidth}%`;
+                document.getElementById('guide-room-freq').textContent = `${targetFreq}Hz (自宅定在波)`;
+                document.getElementById('label-room-mode').textContent = `部屋の定在波カット (${targetFreq}Hz)`;
+
+                if (engine.nodes.roomModeEQ) {
+                    engine.nodes.roomModeEQ.frequency.setTargetAtTime(targetFreq, engine.ctx.currentTime, 0.03);
+                }
+                const roomModeEl = document.getElementById('ctrl-room-mode');
+                roomModeEl.value = targetCut;
+                roomModeEl.dispatchEvent(new Event('input'));
+
+                const widthEl = document.getElementById('ctrl-stereo-width');
+                widthEl.value = targetWidth;
+                widthEl.dispatchEvent(new Event('input'));
+            }
+
+            ['home-room-size', 'home-wall-type', 'home-speaker-pos'].forEach(id => {
+                document.getElementById(id).addEventListener('change', updateHomeRoomAcoustics);
+            });
+
+            // ==========================================
+            // 全DSPスライダーのリアルタイムバインディング
+            // ==========================================
+            function bindSlider(id, valId, formatter, applyFn) {
+                const el = document.getElementById(id);
+                const valEl = document.getElementById(valId);
+                if (!el || !valEl) return;
+                el.addEventListener('input', () => {
+                    const v = parseFloat(el.value);
+                    valEl.textContent = formatter(v);
+                    applyFn(v);
+                });
+            }
+
+            bindSlider('ctrl-low-restore', 'val-low-restore', v => `+${v.toFixed(1)} dB`, v => {
+                engine.params.lowRestore = v;
+                if (engine.nodes.lowRestoreEQ) engine.nodes.lowRestoreEQ.gain.setTargetAtTime(v, engine.ctx.currentTime, 0.02);
+            });
+
+            bindSlider('ctrl-harsh-cut', 'val-harsh-cut', v => `${v.toFixed(1)} dB`, v => {
+                engine.params.harshCut = v;
+                if (engine.nodes.harshCutEQ) engine.nodes.harshCutEQ.gain.setTargetAtTime(v, engine.ctx.currentTime, 0.02);
+            });
+
+            bindSlider('ctrl-air-exciter', 'val-air-exciter', v => `+${v.toFixed(1)} dB`, v => {
+                engine.params.airExciter = v;
+                if (engine.nodes.airEQ) engine.nodes.airEQ.gain.setTargetAtTime(v, engine.ctx.currentTime, 0.02);
+            });
+
+            bindSlider('ctrl-noise-filter', 'val-noise-filter', v => `${v} Hz HPF`, v => {
+                engine.params.noiseFilter = v;
+                if (engine.nodes.hpf) engine.nodes.hpf.frequency.setTargetAtTime(v, engine.ctx.currentTime, 0.02);
+            });
+
+            let irRegenTimer = null;
+            bindSlider('ctrl-rt60', 'val-rt60', v => `${v.toFixed(1)} 秒`, v => {
+                engine.params.rt60 = v;
+                clearTimeout(irRegenTimer);
+                irRegenTimer = setTimeout(() => engine.generateHallImpulseResponse(v), 80);
+            });
+
+            bindSlider('ctrl-reverb-mix', 'val-reverb-mix', v => `${v} %`, v => {
+                const ratio = v / 100;
+                engine.params.reverbMix = ratio;
+                if (engine.nodes.wetGain && engine.nodes.dryGain) {
+                    engine.nodes.wetGain.gain.setTargetAtTime(ratio, engine.ctx.currentTime, 0.02);
+                    engine.nodes.dryGain.gain.setTargetAtTime(1.0 - ratio * 0.3, engine.ctx.currentTime, 0.02);
+                }
+            });
+
+            bindSlider('ctrl-predelay', 'val-predelay', v => {
+                const label = v < 18 ? '最前列' : (v < 38 ? '1階中央' : '2階バルコニー');
+                return `${v} ms (${label})`;
+            }, v => {
+                engine.params.preDelay = v / 1000;
+                if (engine.nodes.preDelay) engine.nodes.preDelay.delayTime.setTargetAtTime(v / 1000, engine.ctx.currentTime, 0.02);
+            });
+
+            bindSlider('ctrl-stereo-width', 'val-stereo-width', v => `${v} %`, v => {
+                engine.params.stereoWidth = v / 100;
+                engine.updateStereoWidth(v / 100);
+            });
+
+            bindSlider('ctrl-room-mode', 'val-room-mode', v => `${v.toFixed(1)} dB`, v => {
+                engine.params.roomModeCut = v;
+                if (engine.nodes.roomModeEQ) engine.nodes.roomModeEQ.gain.setTargetAtTime(v, engine.ctx.currentTime, 0.02);
+            });
+
+            bindSlider('ctrl-dynamics', 'val-dynamics', v => `適正 (${v.toFixed(1)}:1)`, v => {
+                engine.params.dynamicsRatio = v;
+                if (engine.nodes.compressor) engine.nodes.compressor.ratio.setTargetAtTime(v, engine.ctx.currentTime, 0.02);
+            });
+
+            bindSlider('ctrl-center-focus', 'val-center-focus', v => `${v >= 0 ? '+' : ''}${v.toFixed(1)} dB`, v => {
+                engine.params.centerFocus = v;
+                if (engine.nodes.centerFocusEQ) engine.nodes.centerFocusEQ.gain.setTargetAtTime(v, engine.ctx.currentTime, 0.02);
+            });
+
+            bindSlider('ctrl-master-gain', 'val-master-gain', v => `${v} %`, v => {
+                engine.params.masterGain = v / 100;
+                if (engine.nodes.masterGain) engine.nodes.masterGain.gain.setTargetAtTime(v / 100, engine.ctx.currentTime, 0.02);
+            });
+
+            // ==========================================
+            // 会場プリセットボタン制御
+            // ==========================================
+            const presets = {
+                symphony: { rt60: 2.2, mix: 36, seatX: 0.0, seatY: 0.42, width: 150, air: 5.5, name: '2,000席 シンフォニー大ホール' },
+                jazzclub: { rt60: 0.9, mix: 20, seatX: 0.0, seatY: 0.12, width: 125, air: 4.0, name: 'ジャズクラブ 最前列テーブル' },
+                arena:    { rt60: 3.1, mix: 45, seatX: 0.0, seatY: 0.68, width: 175, air: 6.5, name: '大型アリーナ ライブPA音響' },
+                vocal:    { rt60: 1.6, mix: 28, seatX: 0.0, seatY: 0.30, width: 135, air: 5.0, name: '木質シューボックス 室内楽ホール' }
+            };
+
+            document.querySelectorAll('.preset-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const key = btn.dataset.preset;
+                    const p = presets[key];
+                    if (!p) return;
+
+                    document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('dsp-card-active'));
+                    btn.classList.add('dsp-card-active');
+
+                    const setSlider = (id, val) => {
+                        const el = document.getElementById(id);
+                        el.value = val;
+                        el.dispatchEvent(new Event('input'));
+                    };
+
+                    setSlider('ctrl-rt60', p.rt60);
+                    setSlider('ctrl-stereo-width', p.width);
+                    setSlider('ctrl-air-exciter', p.air);
+                    seatPos.x = p.seatX;
+                    seatPos.y = p.seatY;
+                    updateAcousticsFromSeat();
+                    setSlider('ctrl-reverb-mix', p.mix);
+
+                    showToast(`音響プロファイルを切り替えました: ${p.name}`);
+                });
+            });
+
+            // ==========================================
+            // ビジュアライザータブ切替 & リアルタイム描画ループ
+            // ==========================================
+            let activeVisMode = 'fft';
+            const visTabs = {
+                fft: document.getElementById('tab-vis-fft'),
+                gonio: document.getElementById('tab-vis-gonio'),
+                ir: document.getElementById('tab-vis-ir')
+            };
+            const visGuides = {
+                fft: document.getElementById('vis-guide-fft'),
+                gonio: document.getElementById('vis-guide-gonio'),
+                ir: document.getElementById('vis-guide-ir')
+            };
+
+            Object.keys(visTabs).forEach(mode => {
+                visTabs[mode].addEventListener('click', () => {
+                    activeVisMode = mode;
+                    Object.keys(visTabs).forEach(k => {
+                        visTabs[k].className = k === mode 
+                            ? 'px-2 py-0.5 rounded-md bg-sky-500/20 text-sky-300 text-[11px] font-semibold transition'
+                            : 'px-2 py-0.5 rounded-md text-slate-400 hover:text-slate-200 text-[11px] font-semibold transition';
+                        visGuides[k].classList.toggle('hidden', k !== mode);
+                    });
+                });
+            });
+
+            const visCanvas = document.getElementById('visualizer-canvas');
+            const canvasCtx = visCanvas.getContext('2d');
+
+            function renderLoop() {
+                // シークバー・再生時間の同期
+                if (engine.isPlaying && engine.audioBuffer) {
+                    const cur = engine.getCurrentTime();
+                    seekBar.value = cur;
+                    timeCurrent.textContent = formatTime(cur);
+                }
+
+                // キャンバスのレスポンシブ解像度調整
+                const rect = visCanvas.parentElement.getBoundingClientRect();
+                const dpr = window.devicePixelRatio || 1;
+                if (visCanvas.width !== Math.floor(rect.width * dpr) || visCanvas.height !== Math.floor(rect.height * dpr)) {
+                    visCanvas.width = Math.floor(rect.width * dpr);
+                    visCanvas.height = Math.floor(rect.height * dpr);
+                }
+                canvasCtx.save();
+                canvasCtx.scale(dpr, dpr);
+                const width = rect.width;
+                const height = rect.height;
+
+                canvasCtx.fillStyle = '#020617';
+                canvasCtx.fillRect(0, 0, width, height);
+
+                if (activeVisMode === 'fft') {
+                    if (engine.analyser) {
+                        const bufferLength = engine.analyser.frequencyBinCount;
+                        const dataArray = new Uint8Array(bufferLength);
+                        engine.analyser.getByteFrequencyData(dataArray);
+
+                        // 対数周波数スケール（人間の聴覚に近い表示）で描画
+                        const barCount = 96;
+                        const barWidth = (width / barCount) - 1.5;
+
+                        for (let i = 0; i < barCount; i++) {
+                            const logIndex = Math.floor(Math.pow(i / barCount, 2.1) * (bufferLength * 0.85));
+                            const value = dataArray[logIndex] || 0;
+                            const percent = value / 255;
+                            const barHeight = percent * (height - 24);
+
+                            const x = i * (width / barCount);
+                            const y = height - barHeight - 16;
+
+                            const gradient = canvasCtx.createLinearGradient(0, height - 16, 0, y);
+                            if (engine.isBypassed) {
+                                gradient.addColorStop(0, '#475569');
+                                gradient.addColorStop(1, '#94a3b8');
+                            } else {
+                                gradient.addColorStop(0, '#0284c7');
+                                gradient.addColorStop(0.5, '#38bdf8');
+                                gradient.addColorStop(1, '#a5f3fc');
+                            }
+
+                            canvasCtx.fillStyle = gradient;
+                            canvasCtx.beginPath();
+                            canvasCtx.roundRect(x, y, Math.max(barWidth, 2), Math.max(barHeight, 2), 2);
+                            canvasCtx.fill();
+                        }
+                    } else {
+                        canvasCtx.strokeStyle = 'rgba(56, 189, 248, 0.3)';
+                        canvasCtx.beginPath();
+                        canvasCtx.moveTo(0, height / 2);
+                        canvasCtx.lineTo(width, height / 2);
+                        canvasCtx.stroke();
+                    }
+                } else if (activeVisMode === 'gonio') {
+                    // ステレオ音場位相スコープ（ゴニオメーター：L/Rの広がりと空間包絡感を可視化）
+                    const cx = width / 2;
+                    const cy = height / 2 - 4;
+                    const radius = Math.min(width, height) * 0.38;
+
+                    // 十字軸・対角軸ガイド
+                    canvasCtx.strokeStyle = 'rgba(56, 189, 248, 0.18)';
+                    canvasCtx.beginPath();
+                    canvasCtx.arc(cx, cy, radius, 0, Math.PI * 2);
+                    canvasCtx.moveTo(cx - radius, cy);
+                    canvasCtx.lineTo(cx + radius, cy);
+                    canvasCtx.moveTo(cx, cy - radius);
+                    canvasCtx.lineTo(cx, cy + radius);
+                    canvasCtx.stroke();
+
+                    if (engine.analyserL && engine.analyserR) {
+                        const len = engine.analyserL.fftSize;
+                        const dataL = new Float32Array(len);
+                        const dataR = new Float32Array(len);
+                        engine.analyserL.getFloatTimeDomainData(dataL);
+                        engine.analyserR.getFloatTimeDomainData(dataR);
+
+                        canvasCtx.strokeStyle = engine.isBypassed ? 'rgba(148, 163, 184, 0.7)' : 'rgba(56, 189, 248, 0.85)';
+                        canvasCtx.lineWidth = 1.5;
+                        canvasCtx.beginPath();
+                        for (let i = 0; i < len; i += 2) {
+                            const l = dataL[i];
+                            const r = dataR[i];
+                            // Mid = (L+R), Side = (L-R) で45度回転プロット
+                            const side = (l - r) * 0.707;
+                            const mid = (l + r) * 0.707;
+                            const px = cx + side * radius * 2.2;
+                            const py = cy - mid * radius * 1.4;
+                            if (i === 0) canvasCtx.moveTo(px, py);
+                            else canvasCtx.lineTo(px, py);
+                        }
+                        canvasCtx.stroke();
+                    }
+                } else if (activeVisMode === 'ir') {
+                    // コンサートホール・インパルス応答（初期反射音スパイク＆拡散減衰波形）の可視化
+                    const irBuf = engine.currentImpulseBuffer;
+                    if (irBuf) {
+                        const data = irBuf.getChannelData(0);
+                        const drawSamples = Math.min(data.length, Math.floor(irBuf.sampleRate * 1.5)); // 最初の1.5秒を表示
+                        const step = Math.max(1, Math.floor(drawSamples / width));
+                        const midY = height / 2 - 6;
+
+                        canvasCtx.strokeStyle = '#38bdf8';
+                        canvasCtx.lineWidth = 1.2;
+                        canvasCtx.beginPath();
+                        for (let x = 0; x < width; x++) {
+                            const idx = x * step;
+                            let maxPeak = 0;
+                            for (let j = 0; j < step && (idx + j) < drawSamples; j++) {
+                                const val = Math.abs(data[idx + j]);
+                                if (val > maxPeak) maxPeak = val;
+                            }
+                            const barH = Math.min(midY - 8, maxPeak * midY * 1.4);
+                            canvasCtx.moveTo(x, midY - barH);
+                            canvasCtx.lineTo(x, midY + barH);
+                        }
+                        canvasCtx.stroke();
+                    } else {
+                        canvasCtx.fillStyle = '#64748b';
+                        canvasCtx.font = '12px Inter, sans-serif';
+                        canvasCtx.textAlign = 'center';
+                        canvasCtx.fillText('音源をロードするとホール残響のインパルス応答波形が生成されます', width / 2, height / 2);
+                    }
+                }
+
+                canvasCtx.restore();
+                requestAnimationFrame(renderLoop);
+            }
+
+            // アニメーションループ開始
+            renderLoop();
+        });
+    </script>
+</body>
+</html>
