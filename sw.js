@@ -1,8 +1,8 @@
 'use strict';
-const VERSION='v5';
+const VERSION='v6';
 const SHELL_CACHE='hyper-shell-'+VERSION;
 const RUNTIME_CACHE='hyper-runtime-'+VERSION;
-const SHELL=['./','./index.html','./manifest.webmanifest','./favicon.png','./apple-touch-icon.png','./icon-192.png','./icon-512.png','./icon.svg'];
+const SHELL=['./','./index.html','./manifest.webmanifest','./favicon.png','./apple-touch-icon.png','./icon-192.png','./icon-512.png','./icon.svg','./txt2img-worker.js'];
 self.addEventListener('install',event=>event.waitUntil((async()=>{const cache=await caches.open(SHELL_CACHE);await cache.addAll(SHELL);await self.skipWaiting()})()));
 self.addEventListener('activate',event=>event.waitUntil((async()=>{const keys=await caches.keys();await Promise.all(keys.filter(key=>(key.startsWith('hyper-shell-')||key.startsWith('hyper-runtime-'))&&key!==SHELL_CACHE&&key!==RUNTIME_CACHE).map(key=>caches.delete(key)));await self.clients.claim()})()));
 self.addEventListener('fetch',event=>{
