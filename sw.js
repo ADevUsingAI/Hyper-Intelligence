@@ -1,5 +1,5 @@
 'use strict';
-const VERSION='v6';
+const VERSION='v7';
 const SHELL_CACHE='hyper-shell-'+VERSION;
 const RUNTIME_CACHE='hyper-runtime-'+VERSION;
 const SHELL=['./','./index.html','./manifest.webmanifest','./favicon.png','./apple-touch-icon.png','./icon-192.png','./icon-512.png','./icon.svg','./txt2img-worker.js'];
