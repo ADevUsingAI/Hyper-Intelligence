@@ -264,8 +264,25 @@ const loadBtn=$id('loadImageAiBtn'), genBtn=$id('makeSceneBtn'), cancelBtn=$id('
 let worker=null, seq=0, pending=new Map(), loaded=false, generating=false;
 function statusText(text,pct=null){status.textContent=text;if(pct===null){bar.style.width='0%';}else{bar.style.width=Math.max(0,Math.min(100,pct))+'%';}}
 function request(kind,data={}){return new Promise((resolve,reject)=>{const id='img-'+(++seq);pending.set(id,{resolve,reject});worker.postMessage({id,kind,...data});});}
-function setupWorker(){if(worker)return;worker=new Worker('./txt2img-worker.js',{type:'module'});worker.onmessage=(e)=>{const m=e.data||{};if(m.type==='progress'){const p=m.progress||{};const pct=typeof p.pct==='number'?p.pct:null;const mb=p.bytesDownloaded!=null?(' · '+(p.bytesDownloaded/1048576).toFixed(0)+'MB'+(p.totalBytesExpected?' / '+(p.totalBytesExpected/1048576).toFixed(0)+'MB':'')):'';statusText((p.message||p.phase||'処理中')+mb,pct);return;}const item=pending.get(m.id);if(!item)return;pending.delete(m.id);if(m.ok)item.resolve(m);else item.reject(new Error(m.message||m.reason||'処理に失敗しました'));};worker.onerror=(e)=>{statusText('AIワーカーを起動できません: '+(e.message||'unknown'));state.textContent='エラー';};}
-async function checkDevice(){if(!('gpu'in navigator)){throw new Error('このブラウザーではWebGPUが利用できません。PCのChrome/Edgeなど、WebGPU対応環境で開いてください。');}const a=await navigator.gpu.requestAdapter({powerPreference:'high-performance'});if(!a)throw new Error('GPUアダプターを取得できませんでした。');const mem=navigator.deviceMemory||0;if(mem&&mem<6)throw new Error('この端末は公開メモリ情報が'+mem+'GBのため、約2.4GiB（約2.6GB）の画像生成モデルを安全に読み込める見込みがありません。メモリに余裕のあるPCで利用してください。');return a;}
+function rejectAllPending(message){for(const [id,item] of pending){pending.delete(id);item.reject(new Error(message));}}
+function setupWorker(){if(worker)return;worker=new Worker('./txt2img-worker.js',{type:'module'});worker.onmessage=(e)=>{const m=e.data||{};if(m.type==='fatal'){const msg=m.message||'AI処理が異常終了しました。';rejectAllPending(msg);try{worker.terminate();}catch{}worker=null;loaded=false;generating=false;genBtn.disabled=true;loadBtn.disabled=false;unloadBtn.disabled=true;cancelBtn.disabled=true;state.textContent='停止';statusText(msg);return;}if(m.type==='progress'){const p=m.progress||{};const pct=typeof p.pct==='number'?p.pct:null;const mb=p.bytesDownloaded!=null?(' · '+(p.bytesDownloaded/1048576).toFixed(0)+'MB'+(p.totalBytesExpected?' / '+(p.totalBytesExpected/1048576).toFixed(0)+'MB':'')):'';statusText((p.message||p.phase||'処理中')+mb,pct);return;}const item=pending.get(m.id);if(!item)return;pending.delete(m.id);if(m.ok)item.resolve(m);else item.reject(new Error(m.message||m.reason||'処理に失敗しました'));};const fatal=msg=>{rejectAllPending(msg);try{worker.terminate();}catch{}worker=null;loaded=false;generating=false;genBtn.disabled=true;loadBtn.disabled=false;unloadBtn.disabled=true;cancelBtn.disabled=true;state.textContent='停止';statusText(msg);};worker.onerror=()=>fatal('AI処理ワーカーが異常終了しました。処理を停止しました。');worker.onmessageerror=()=>fatal('AIワーカーとの通信に失敗しました。再読み込みしてください。');}
+async function checkDevice(){
+ const ua=navigator.userAgent||'';
+ const isAppleMobile=/iPhone|iPad|iPod/i.test(ua)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+ if(isAppleMobile)throw new Error('安全保護のため、iPhone/iPadでは本格画像生成モデルを読み込みません。Safari終了や端末負荷を避けるため、PCのChrome/Edgeで利用してください。');
+ if(!window.isSecureContext)throw new Error('安全なHTTPS接続が必要です。');
+ if(!('gpu'in navigator))throw new Error('WebGPU非対応です。対応するPCブラウザーを利用してください。');
+ const mem=Number(navigator.deviceMemory||0),cores=Number(navigator.hardwareConcurrency||0);
+ if(!mem||mem<8)throw new Error('端末メモリを十分に確認できないか、8GB未満です。安全側に倒してモデル読み込みを停止しました。');
+ if(!cores||cores<8)throw new Error('CPUコア数が少ない、または取得できないため、安全側に倒して停止しました。');
+ if(!navigator.storage||!navigator.storage.estimate)throw new Error('ストレージ空き容量を確認できないため、モデルの読み込みを停止しました。');
+ const st=await navigator.storage.estimate(),quota=Number(st.quota||0),usage=Number(st.usage||0),free=quota-usage;
+ if(!quota||free<4*1024*1024*1024)throw new Error('ブラウザーの空き容量が不足、または確認できません。最低4GiBの空き容量を確保してください。');
+ const a=await navigator.gpu.requestAdapter({powerPreference:'high-performance'});
+ if(!a)throw new Error('GPUアダプターを取得できませんでした。');
+ if(Number(a.limits?.maxBufferSize||0)<256*1024*1024)throw new Error('GPUの最大バッファー容量が安全基準に届かないため停止しました。');
+ return a;
+}
 loadBtn.onclick=async()=>{if(loaded)return;loadBtn.disabled=true;state.textContent='準備中';statusText('WebGPUと端末の対応状況を確認しています…');try{await checkDevice();setupWorker();const r=await request('load');loaded=true;state.textContent='モデル準備完了';statusText('SD-Turboを読み込みました。画像を生成できます。',100);genBtn.disabled=false;unloadBtn.disabled=false;loadBtn.textContent='モデル読み込み済み';}catch(e){state.textContent='利用不可';statusText(e.message);loadBtn.disabled=false;}}; 
 genBtn.onclick=async()=>{const prompt=$id('scenePrompt').value.trim();if(!prompt){statusText('画像の説明を入力してください。');return;}if(!loaded||generating)return;generating=true;genBtn.disabled=true;cancelBtn.disabled=false;state.textContent='生成中';statusText('AIが画像を生成しています…');try{setupWorker();const seedText=$id('imageSeed').value;const r=await request('generate',{prompt,seed:seedText===''?undefined:Number(seedText)});const img=new Image();const url=URL.createObjectURL(r.blob);await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=reject;img.src=url;});const canvas=$id('playCanvas'),ctx=canvas.getContext('2d');canvas.width=img.naturalWidth||512;canvas.height=img.naturalHeight||512;ctx.drawImage(img,0,0);URL.revokeObjectURL(url);$id('artTitle').textContent='AI生成画像';$id('artMeta').textContent='SD-Turbo · '+Math.round(r.timeMs/1000)+'秒';$id('artSource').textContent='AI · 端末内';$id('artOutput').classList.remove('hidden');statusText('画像が完成しました。',100);state.textContent='生成完了';}catch(e){statusText('生成エラー: '+e.message);state.textContent='エラー';}finally{generating=false;genBtn.disabled=!loaded;cancelBtn.disabled=true;}}; 
 cancelBtn.onclick=async()=>{if(!worker||!generating)return;try{await request('abort');}catch{}};
@@ -274,7 +291,7 @@ unloadBtn.onclick=async()=>{if(!worker||!loaded)return;unloadBtn.disabled=true;t
 $id('saveArtworkBtn').onclick=()=>{const c=$id('playCanvas');c.toBlob(blob=>{if(!blob){statusText('PNGを書き出せませんでした。');return;}const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download='hyper-ai-'+Date.now()+'.png';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1500);},'image/png');};
 $id('shareArtworkBtn').onclick=async()=>{const c=$id('playCanvas');c.toBlob(async blob=>{if(!blob)return;const file=new File([blob],'hyper-ai-image.png',{type:'image/png'});try{if(navigator.canShare&&navigator.canShare({files:[file]})&&navigator.share)await navigator.share({files:[file],title:'Hyper Intelligence'});else statusText('このブラウザーは画像共有に対応していません。');}catch(e){if(e.name!=='AbortError')statusText('共有できませんでした: '+e.message);}},'image/png');};
 
-window.addEventListener('pagehide',()=>{if(worker){worker.terminate();worker=null;}});
+window.addEventListener('pagehide',()=>{rejectAllPending('画面を閉じたためAI処理を終了しました。');if(worker){worker.terminate();worker=null;}loaded=false;generating=false;});
 </script>
 </body>
 </html>
