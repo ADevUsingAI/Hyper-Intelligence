@@ -105,8 +105,8 @@ Chrome / Edge などの Chromium 系ブラウザーではアプリとしてイ�
 ## 本格画像生成（SD-Turbo）
 
 - `txt2img-worker.js` がWebGPU上でSD-Turbo（ONNX Runtime Web）を実行します。推論はWorker内で行い、画面操作をブロックしない構成です。
-- 初回モデル取得は約2.34GB。モデルファイルはHugging Faceから取得し、ブラウザー側キャッシュを利用します。通信環境・ストレージ・ブラウザーのキャッシュ保持方針によって再取得が必要になることがあります。
+- 初回モデル取得は約2.4GiB（約2.6GB）。モデルファイルはHugging Faceから取得し、ブラウザー側キャッシュを利用します。通信環境・ストレージ・ブラウザーのキャッシュ保持方針によって再取得が必要になることがあります。
 - WebGPUが利用できない環境、または端末が小容量メモリと判定された環境では読み込みを拒否します。iPhone/iPadを含むモバイル環境での動作は保証しません。特に小容量メモリ端末ではPCを推奨します。
-- モデルはStable Diffusion系のSD-Turboです。モデルの利用にはStability AI Community LicenseおよびAcceptable Use Policyが適用されます。利用前にモデルカードとライセンスを確認してください。
+- モデルはStable Diffusion系のSD-Turboです。モデルは非商用研究向けライセンス（Stability AI Non-Commercial Research Community License）およびAcceptable Use Policyの対象です。商用利用には使えません。利用前にモデルカードとライセンスを確認してください。
 - 画像生成は本物の推論ですが、**この更新ではiPhone実機・各GPUでの動作試験を実施できていません**。ブラウザー、GPUドライバー、メモリ制限によって読み込みや生成が失敗する場合があります。
 - 画像生成ライブラリ：web-txt2img 0.3.1（MIT）。ランタイムはESM配信を利用します。ライブラリ・モデルの配信元にアクセスするため、初回はインターネット接続が必要です。
