@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1">
-<meta name="theme-color" content="#090b12">
+<meta name="theme-color" content="#101729"><meta name="color-scheme" content="dark"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-touch-fullscreen" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Hyper">
 <meta name="description" content="Your private, offline-first intelligence companion.">
 <link rel="manifest" href="./manifest.webmanifest">
-<link rel="icon" href="./favicon.png" type="image/png" sizes="512x512">
+<link rel="icon" href="./icon.svg" type="image/svg+xml"><link rel="alternate icon" href="./favicon.png" type="image/png">
 <link rel="apple-touch-icon" href="./favicon.png">
 <title>Hyper Intelligence</title>
 <style>
@@ -27,13 +27,39 @@ main{padding-top:27px}.eyebrow{color:#9ba8c2;font-size:10px;letter-spacing:.19em
 @media(min-width:650px){.app{padding-left:28px;padding-right:28px}.top{margin:0 -28px;padding:0 30px}.hero h1{font-size:45px}.orb-wrap{width:110px;height:110px}.chat-log{min-height:220px}.quick{min-height:96px}}
 @media(max-width:370px){.app{padding-left:13px;padding-right:13px}.top{padding:0 14px;margin:0 -13px}.quick-grid{gap:6px}.quick{border-radius:15px;padding-left:4px;padding-right:4px}.metric{padding:11px 9px}.hero h1{font-size:28px}.orb-wrap{width:75px;height:75px}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+
+/* Liquid Glass visual system */
+:root{--glass-edge:rgba(220,231,255,.17)}
+body{background:radial-gradient(ellipse at 50% -12%,rgba(108,142,255,.25),transparent 48%),radial-gradient(ellipse at 100% 45%,rgba(159,111,255,.13),transparent 40%),#080b13}
+.top{background:rgba(10,14,25,.60);backdrop-filter:blur(34px) saturate(180%);-webkit-backdrop-filter:blur(34px) saturate(180%);border-bottom:1px solid rgba(255,255,255,.09)}
+.iconbtn,.quick,.metric,.panel,.action-row,.dropzone{background:linear-gradient(145deg,rgba(255,255,255,.085),rgba(255,255,255,.025));border-color:var(--glass-edge);box-shadow:inset 0 1px 0 rgba(255,255,255,.07),0 10px 30px rgba(0,0,0,.10)}
+.panel{backdrop-filter:blur(22px) saturate(145%);-webkit-backdrop-filter:blur(22px) saturate(145%)}
+.quick{transition:transform .22s cubic-bezier(.2,.8,.2,1),background .22s,border-color .22s;position:relative;overflow:hidden}
+.quick:before,.metric:before,.panel:before{content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;background:linear-gradient(125deg,rgba(255,255,255,.10),transparent 38%)}
+.quick:active{transform:scale(.965);background:rgba(160,185,255,.12)}
+.metric{position:relative;overflow:hidden}
+.chat-panel{background:rgba(15,21,35,.64);backdrop-filter:blur(26px) saturate(150%);-webkit-backdrop-filter:blur(26px) saturate(150%);box-shadow:0 18px 55px rgba(0,0,0,.32),inset 0 1px 0 rgba(255,255,255,.10)}
+.composer textarea{background:rgba(255,255,255,.055);border-color:rgba(255,255,255,.12);backdrop-filter:blur(12px)}
+.send{background:linear-gradient(135deg,#d4e8ff,#a8b5ff 55%,#c4a6ff);box-shadow:0 6px 24px rgba(139,163,255,.28)}
+.bottomnav{left:50%;bottom:calc(10px + var(--safe-b));transform:translateX(-50%);width:min(calc(100% - 30px),520px);padding:8px 10px calc(8px + var(--safe-b));border:1px solid rgba(235,242,255,.19);border-radius:27px;background:linear-gradient(145deg,rgba(37,46,69,.76),rgba(14,19,32,.72));backdrop-filter:blur(38px) saturate(190%);-webkit-backdrop-filter:blur(38px) saturate(190%);box-shadow:0 14px 44px rgba(0,0,0,.42),inset 0 1px 0 rgba(255,255,255,.18);grid-template-columns:repeat(4,1fr);overflow:hidden}
+.bottomnav:before{content:"";position:absolute;inset:0 8% auto;height:1px;background:linear-gradient(90deg,transparent,rgba(255,255,255,.38),transparent);pointer-events:none}
+.navbtn{position:relative;z-index:1;border-radius:19px;padding:8px 2px 6px;gap:5px;font-size:9px;transition:color .2s,transform .2s}
+.navbtn.active{color:#f2f6ff;background:linear-gradient(180deg,rgba(181,205,255,.19),rgba(153,175,255,.075));box-shadow:inset 0 1px 0 rgba(255,255,255,.15)}
+.navbtn.active svg{filter:drop-shadow(0 0 8px rgba(164,195,255,.72))}
+.sheet{background:linear-gradient(145deg,rgba(31,39,59,.96),rgba(13,18,30,.97));backdrop-filter:blur(40px) saturate(170%);-webkit-backdrop-filter:blur(40px) saturate(170%);border-color:rgba(255,255,255,.18);box-shadow:0 25px 90px rgba(0,0,0,.58),inset 0 1px 0 rgba(255,255,255,.12)}
+.field input,.field textarea,.field select{background:rgba(5,9,18,.48);border-color:rgba(255,255,255,.13)}
+.btn{background:rgba(255,255,255,.065);border-color:rgba(190,210,255,.22);backdrop-filter:blur(12px)}
+.btn.primary{background:linear-gradient(135deg,#d4e8ff,#a9b7ff 58%,#c5a9ff);box-shadow:0 7px 24px rgba(135,159,255,.18)}
+@media(max-width:480px){.app{padding-bottom:calc(112px + var(--safe-b))}.top{height:66px}.bottomnav{width:calc(100% - 26px)}.hero{gap:8px}.panel{border-radius:23px}}
+@media(prefers-reduced-transparency:reduce){.bottomnav,.top,.panel,.sheet{backdrop-filter:none;-webkit-backdrop-filter:none;background:rgba(18,24,39,.97)}}
+
 </style>
 </head>
 <body>
 <div class="app">
 <header class="top">
  <button class="brand" data-view="home" aria-label="Hyper home"><img src="./favicon.png" alt=""><span><span class="brand-name">HYPER</span><span class="brand-sub" style="display:block">INTELLIGENCE</span></span></button>
- <div class="top-right"><div class="status"><i class="dot"></i><span id="connectionLabel">LOCAL CORE</span></div><button class="iconbtn" id="settingsBtn" aria-label="設定"><svg viewBox="0 0 24 24"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z"/><path d="m19.4 15 .1.1a1.7 1.7 0 0 1-2.4 2.4l-.1-.1a1.7 1.7 0 0 0-2.9 1.2v.2a1.7 1.7 0 0 1-3.4 0v-.2a1.7 1.7 0 0 0-2.9-1.2l-.1.1a1.7 1.7 0 1 1-2.4-2.4l.1-.1a1.7 1.7 0 0 0-1.2-2.9H4a1.7 1.7 0 0 1 0-3.4h.2a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a1.7 1.7 0 1 1 2.4-2.4l.1.1a1.7 1.7 0 0 0 2.9-1.2V2a1.7 1.7 0 0 1 3.4 0v.2a1.7 1.7 0 0 0 2.9 1.2l.1-.1a1.7 1.7 0 1 1 2.4 2.4l-.1.1a1.7 1.7 0 0 0 1.2 2.9h.2a1.7 1.7 0 0 1 0 3.4h-.2a1.7 1.7 0 0 0-1.2 2.9Z"/></svg></button></div>
+ <div class="top-right"><div class="status"><i class="dot"></i><span id="connectionLabel">LOCAL CORE</span></div><button class="iconbtn" id="installBtn" aria-label="アプリをインストール" title="アプリをインストール" style="display:none"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5"/><path d="M5 16v4h14v-4"/></svg></button><button class="iconbtn" id="settingsBtn" aria-label="設定"><svg viewBox="0 0 24 24"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z"/><path d="m19.4 15 .1.1a1.7 1.7 0 0 1-2.4 2.4l-.1-.1a1.7 1.7 0 0 0-2.9 1.2v.2a1.7 1.7 0 0 1-3.4 0v-.2a1.7 1.7 0 0 0-2.9-1.2l-.1.1a1.7 1.7 0 1 1-2.4-2.4l.1-.1a1.7 1.7 0 0 0-1.2-2.9H4a1.7 1.7 0 0 1 0-3.4h.2a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a1.7 1.7 0 1 1 2.4-2.4l.1.1a1.7 1.7 0 0 0 2.9-1.2V2a1.7 1.7 0 0 1 3.4 0v.2a1.7 1.7 0 0 0 2.9 1.2l.1-.1a1.7 1.7 0 1 1 2.4 2.4l-.1.1a1.7 1.7 0 0 0 1.2 2.9h.2a1.7 1.7 0 0 1 0 3.4h-.2a1.7 1.7 0 0 0-1.2 2.9Z"/></svg></button></div>
 </header>
 <main>
 <section class="view active" id="homeView">
@@ -66,6 +92,7 @@ function id(){return (crypto.randomUUID?crypto.randomUUID():null)||Date.now().to
 function setView(name){$$('.view').forEach(x=>x.classList.toggle('active',x.id===name+'View'));$$('.navbtn').forEach(x=>x.classList.toggle('active',x.dataset.view===name));window.scrollTo({top:0,behavior:'smooth'})}$$('[data-view]').forEach(b=>b.addEventListener('click',()=>setView(b.dataset.view)));
 function openSheet(title,html){$('#sheetTitle').textContent=title;$('#sheetBody').innerHTML=html;$('#overlay').classList.add('open')}function closeSheet(){$('#overlay').classList.remove('open')}$('#sheetClose').onclick=closeSheet;$('#overlay').addEventListener('click',e=>{if(e.target===$('#overlay'))closeSheet()});$('#settingsBtn').onclick=showSettings;
 async function probe(){let cores=navigator.hardwareConcurrency||2,mem=navigator.deviceMemory||0,adapter=null,ok=false,limits={};try{if(navigator.gpu){adapter=await navigator.gpu.requestAdapter({powerPreference:'high-performance'});if(adapter){limits=adapter.limits||{};ok=true}}}catch{}gpuInfo={ok,adapter,limits,tier:1};let score=cores>=8?2:cores>=6?1:0;if(mem>=8)score++;else if(mem&&mem<=3)score--;if(ok)score+=2;if((limits.maxBufferSize||0)>=1e9)score++;gpuInfo.tier=Math.max(1,Math.min(5,score+1));$('#gpuValue').textContent=ok?'WebGPU READY':'WASM / CPU';$('#gpuSub').textContent=ok?'GPU adapter acquired':'Safe fallback';$('#engineValue').textContent='Level '+gpuInfo.tier;$('#engineSub').textContent=['Core','Nano','Lite','Pro','Max'][gpuInfo.tier-1]+' · auto estimate';$('#memoryValue').textContent=mem?mem+' GB':'Protected';$('#connectionLabel').textContent=navigator.onLine?'LOCAL CORE':'OFFLINE';$('#dateLabel').textContent=new Intl.DateTimeFormat('ja-JP',{month:'long',day:'numeric',weekday:'short'}).format(new Date()).toUpperCase();}
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();window.__hyperInstallPrompt=e;$('#installBtn').style.display='grid'});$('#installBtn').addEventListener('click',async()=>{if(window.__hyperInstallPrompt){window.__hyperInstallPrompt.prompt();await window.__hyperInstallPrompt.userChoice;window.__hyperInstallPrompt=null;$('#installBtn').style.display='none'}else if(/iphone|ipad|ipod/i.test(navigator.userAgent)){notify('Safariの共有ボタン →「ホーム画面に追加」でインストールできます。')}else{notify('ブラウザーのメニューから「アプリをインストール」を選んでください。')}});window.addEventListener('appinstalled',()=>{window.__hyperInstallPrompt=null;$('#installBtn').style.display='none';notify('Hyper Intelligenceをインストールしました')});
 window.addEventListener('online',()=>$('#connectionLabel').textContent='LOCAL CORE');window.addEventListener('offline',()=>$('#connectionLabel').textContent='OFFLINE');
 // A conservative, deterministic tool router. AI model is optional; critical actions never depend on an LLM guess.
 function addMessage(text,who='ai',meta=''){let log=$('#chatLog');var welcome=$('#welcome');if(welcome)welcome.remove();let row=document.createElement('div');row.className='msg '+(who==='user'?'user':'');row.innerHTML=(who==='ai'?'<div class="avatar"></div>':'')+'<div class="bubble"></div>'+(who==='user'?'':'');row.querySelector('.bubble').textContent=text;if(meta){let sm=document.createElement('small');sm.textContent=meta;row.querySelector('.bubble').append(sm)}log.append(row);log.scrollTop=log.scrollHeight;return row}
@@ -118,7 +145,7 @@ function renderActions(){let entries=[['計算・日時','即時処理。AIモ�
 function showSettings(){let gpu=gpuInfo.ok?'WebGPU adapter取得済み':'WebGPU未取得（WASM/CPUへ）';openSheet('Control center',`<div class="permission"><div><b>AI engine</b><small>推定レベル ${gpuInfo.tier} / ${['Core','Nano','Lite','Pro','Max'][gpuInfo.tier-1]}</small></div><span class="tag">${gpuInfo.ok?'WEBGPU':'WASM'}</span></div><div class="permission"><div><b>Acceleration</b><small>${gpu}</small></div><span class="tag">AUTO</span></div><div class="permission"><div><b>Notification</b><small>${'Notification'in window?Notification.permission:'unsupported'}</small></div><button class="btn" id="requestNotification">許可する</button></div><div class="permission"><div><b>Voice</b><small>${(window.SpeechRecognition||window.webkitSpeechRecognition)?'対応APIを検出':'API未対応'}</small></div><span class="tag">ON DEMAND</span></div><div class="permission"><div><b>Camera / Photos</b><small>写真を選択した時だけアクセス</small></div><span class="tag">ON DEMAND</span></div><div class="separator"></div><p class="hint">ブラウザーの権限はOSの制約内でのみ利用できます。常時監視、他アプリの操作、自由なバックグラウンド実行、アプリ終了後のローカルタイマー通知はWebアプリから保証できません。</p><div class="btn-row"><button class="btn" id="toggleVoice">${settings.voiceReplies?'音声読み上げをOFF':'音声読み上げをON'}</button><button class="btn" id="loadModelFromSettings">ローカルAIを起動</button></div>`)}
 $('#sheetBody').addEventListener('click',async e=>{if(e.target.id==='requestNotification'){if(!('Notification'in window)){notify('通知APIに対応していません');return}try{let p=await Notification.requestPermission();e.target.textContent=p==='granted'?'許可済み':p;notify('通知権限：'+p)}catch{notify('通知許可を取得できませんでした')}}if(e.target.id==='toggleVoice'){settings.voiceReplies=!settings.voiceReplies;saveSettings();showSettings()}if(e.target.id==='loadModelFromSettings'){closeSheet();loadTextModel()}});
 $('#permissionBtn').onclick=showSettings;renderVault();renderActions();data.reminders.filter(x=>!x.done&&x.at>Date.now()).forEach(reminderTimer);probe();
-if('serviceWorker'in navigator&&/^https?:$/.test(location.protocol)){navigator.serviceWorker.register('./sw.js').then(()=>console.log('Hyper SW ready')).catch(e=>console.warn('SW registration failed',e))}
+if('serviceWorker'in navigator&&/^https?:$/.test(location.protocol)){navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(reg=>{console.log('Hyper SW ready');reg.update().catch(()=>{});reg.addEventListener('updatefound',()=>{const w=reg.installing;if(w)w.addEventListener('statechange',()=>{if(w.state==='installed'&&navigator.serviceWorker.controller)notify('新しいバージョンがあります。再読み込みしてください。')})})}).catch(e=>console.warn('SW registration failed',e))}
 if(location.protocol==='file:')notify('GitHub PagesなどHTTPS上で開くと、オフライン機能が有効になります。');
 })();
 </script>
