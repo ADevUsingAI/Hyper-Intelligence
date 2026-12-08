@@ -157,6 +157,7 @@ function openVideo(url){let u;try{u=new URL(url)}catch(e){return}if(u.protocol!=
 function closeVideo(){const player=el('player');player.classList.remove('open');player.replaceChildren()}
 el('playerClose').onclick=closeVideo;
 renderLinks();
+requestWake();
 if(gl){try{initGL();selectScene(0);raf=requestAnimationFrame(frame)}catch(e){canvas.style.display='none';fallback.style.display='block'}}
 else{canvas.style.display='none';fallback.style.display='block'}
 if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(()=>{});
