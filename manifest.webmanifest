@@ -1,18 +1,18 @@
 {
   "id": "./",
-  "name": "MOTION — Hyper Animation",
+  "name": "MOTION — Demo Loop",
   "short_name": "MOTION",
-  "description": "30種類の美しいアニメーションと、好きな動画を楽しむ全画面PWA。",
+  "description": "30 continuously animated full-screen visual loops.",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",
   "display_override": ["fullscreen", "standalone"],
   "orientation": "any",
-  "background_color": "#080b18",
-  "theme_color": "#080b18",
+  "background_color": "#050814",
+  "theme_color": "#050814",
   "categories": ["entertainment", "lifestyle"],
   "icons": [
     {"src":"./icon-192.png","sizes":"192x192","type":"image/png","purpose":"any"},
-    {"src":"./icon-512.png","sizes":"512x512","type":"image/png","purpose":"any maskable"}
+    {"src":"./icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any"}
   ]
 }

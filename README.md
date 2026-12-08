@@ -1,73 +1,31 @@
-# MOTION — Hyper Animation
+# MOTION — Demo Loop
 
-**30種類の動くアートを、画面いっぱいに。**
+An iPhone-first full-screen PWA for cinematic, continuously animated visual loops. The viewing screen intentionally has no title, counter, navigation bar, or permanent controls.
 
-iPhone / iPad を中心に設計した、外部ライブラリ不要のフルスクリーンPWAです。Canvas 2Dで30種類のシーンを描画し、端末のライト／ダークモードに合わせて配色を自動で切り替えます。30シーン × 2外観で60通りの見え方になります。
+## Features
+- 30 individually authored WebGL visual motifs with continuous motion and cross-faded transitions.
+- Automatic light/dark appearance detection (30 scenes × 2 appearance treatments).
+- Swipe horizontally to change scenes; tap the center to pause; tap either side edge to step.
+- Hidden settings opened by 15 quick taps in the upper-right corner.
+- Up to 15 HTTPS video links saved locally. Direct MP4/WebM/MOV/HLS, YouTube, Vimeo, and other embeddable pages can be played in-app where supported.
+- Full-screen PWA manifest, SVG favicon, iPhone home-screen icon, and versioned offline cache.
+- Screen Wake Lock request while visible and supported.
 
-## 機能
+## Install
+1. Enable GitHub Pages for the `main` branch and root folder.
+2. Open the resulting HTTPS URL in iPhone Safari.
+3. Choose Share → Add to Home Screen.
+4. Swipe to move between loops. Tap the center to pause/resume.
+5. Tap the upper-right corner 15 times quickly to open settings.
 
-- **30種類のアニメーション** — オーロラ、星空、海、桜、雪、雨、クラゲ、蝶、幾何学、液体ガラス、銀河、プリズム、鯉、花、砂丘など。
-- **ライト／ダーク自動検知** — OSの外観変更をリアルタイムで検知。System / Light / Darkを選択できます。
-- **画面消灯の抑止** — Screen Wake Lock APIでアプリが前面にある間の画面消灯を抑えます。初回の画面操作後に取得し、アプリ復帰時に再取得を試みます。
-- **動画URLを最大15件保存** — YouTube、Vimeo、MP4、WebM、HLSなど。URLとタイトルは端末内のlocalStorageに保存します。
-- **PWAフルスクリーン** — Web App Manifest、iOSホーム画面用アイコン、safe-area対応。
-- **軽量描画** — 外部JavaScriptライブラリ、広告、アカウント、サーバー通信は不要。30 / 60 / 24 FPSを選択できます。
-- **オフライン起動** — アプリシェルをService Workerでキャッシュします。保存した動画の再生にはネット接続が必要な場合があります。
+## Screen awake limitation
+The app requests the Screen Wake Lock API after the first user interaction and when returning to the foreground. This can prevent display sleep only while the browser and OS support and grant the request. A web app cannot change the iOS Auto-Lock system setting. iOS may release the lock when the app is backgrounded or under system power constraints.
 
-## 操作方法
+## Video links
+Links are stored in this browser's local storage on this device (maximum 15). Direct media URLs use a native video element; YouTube and Vimeo URLs are converted to embedded players; other HTTPS pages are opened in an iframe. Playback depends on provider embedding policies, authentication, and supported formats. Links are not synced between devices. The app does not download video files.
 
-- 左右スワイプ、または下部の番号をタップしてシーンを切り替えます。
-- 再生／一時停止、ランダム選択、画面点灯、動画一覧は下部ドックから操作します。
-- **設定は右上の丸いメニューボタンを15回タップ**すると開きます。
-- 設定で外観、FPS、画面点灯、動画URLを管理できます。
-- 動画一覧から保存済みURLを選ぶとプレイヤーが開きます。
-
-## 画面消灯について
-
-WebアプリからiOSの「自動ロック」システム設定そのものを書き換えることはできません。このアプリは標準のScreen Wake Lock APIを使って、表示中の画面が暗くなったりロックされたりするのを抑止します。
-
-- HTTPS環境が必要です。GitHub PagesはHTTPSで配信されます。
-- ブラウザーまたはOSがAPIを利用可能と判断した場合のみ有効になります。
-- iOS / iPadOS 18.4以降ではホーム画面WebアプリでもScreen Wake Lockに対応しています。
-- 低電力状態、バッテリー節約、アプリが非表示になった場合などは、OSがロックを解除することがあります。
-- アプリがバックグラウンドにある間は画面点灯を保持しません。画面に戻ったときに再取得を試みます。
-- 対応しない環境では画面上に状態を表示します。OS設定を変更したと偽って表示することはありません。
-
-## 動画URLの扱い
-
-- URLはHTTPSのみ受け付けます。
-- YouTube / Vimeoは埋め込みURLに変換して再生します。
-- MP4 / WebM / MOV / OGG / HLS（m3u8）はブラウザーのvideo要素で再生を試みます。
-- その他のサイトはiframeで開きますが、サイト側の埋め込み制限により再生できない場合があります。「元のサイトで開く」リンクを用意しています。
-- 1ブラウザーにつき最大15件です。データは端末内だけに保存され、端末間同期はありません。ブラウザーのサイトデータを消去すると削除されます。
-- 動画本体をダウンロード・コピーするアプリではありません。各動画サービスの利用条件に従ってください。
-
-## 公開方法
-
-1. GitHubリポジトリの **Settings → Pages** を開きます。
-2. Build and deployment で **Deploy from a branch** を選びます。
-3. Branchを **main**、フォルダーを **/ (root)** にして保存します。
-4. 公開されたHTTPS URLをSafariで開きます。
-5. iPhoneでは共有メニューから「ホーム画面に追加」し、ホーム画面のアイコンから起動してください。
-
-iOSのホーム画面追加後はWebアプリの表示モードが使われます。Safariの通常タブから開いた場合、SafariのアドレスバーなどはOS／ブラウザーの管理下にあり、Webページから強制的に消すことはできません。
-
-## ファイル構成
-
-| ファイル | 役割 |
-|---|---|
-| index.html | UI、30シーンのCanvas描画、テーマ検知、Wake Lock、動画URL管理 |
-| manifest.webmanifest | PWA名、フルスクリーン表示、アイコン |
-| sw.js | アプリシェルのキャッシュとオフライン起動 |
-| icon.svg | ベクターアイコン |
-| icon-192.png | ブラウザー用・PWA用アイコン |
-| apple-touch-icon.png | iPhone / iPadホーム画面用アイコン |
-| icon-512.png | PWA用アイコン |
-
-## 技術メモ・制約
-
-- すべてのアニメーションはCanvas 2Dです。WebGPUや外部AIモデルは使用しません。
-- 描画密度は端末のdevicePixelRatioを最大1.65に制限します。
-- タブが非表示の間は描画を停止し、復帰時に再開します。
-- アプリシェルはオフライン対応ですが、初回の公開URLアクセスにはインターネット接続が必要です。
-- iOSのSafari、ホーム画面Webアプリ、各種動画サイトの実機検証は公開後に端末ごとに確認してください。API対応状況や動画サイト側の埋め込み許可は変更されることがあります。
+## Technical notes
+- WebGL fragment shader rendering; no external runtime dependencies or analytics.
+- CSS fallback if WebGL cannot be initialized.
+- Service Worker uses a versioned cache and network-first navigation to detect new releases.
+- Full-screen, wake-lock, and third-party video behavior depend partly on iOS and the source site. Test on the target device after publishing.
