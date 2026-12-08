@@ -1,40 +1,18 @@
 {
   "id": "./",
-  "name": "Hyper Intelligence",
-  "short_name": "Hyper",
-  "description": "軽く、速く、端末の中で使えるパーソナルAIスタジオ",
+  "name": "MOTION — Hyper Animation",
+  "short_name": "MOTION",
+  "description": "30種類の美しいアニメーションと、好きな動画を楽しむ全画面PWA。",
   "start_url": "./",
   "scope": "./",
-  "display": "standalone",
-  "display_override": [
-    "standalone",
-    "minimal-ui"
-  ],
-  "orientation": "portrait",
-  "background_color": "#080b13",
-  "theme_color": "#101729",
-  "categories": [
-    "productivity",
-    "utilities"
-  ],
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "any",
+  "background_color": "#080b18",
+  "theme_color": "#080b18",
+  "categories": ["entertainment", "lifestyle"],
   "icons": [
-    {
-      "src": "./icon-192.png",
-      "sizes": "192x192",
-      "type": "image/png",
-      "purpose": "any"
-    },
-    {
-      "src": "./icon-512.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "any maskable"
-    },
-    {
-      "src": "./icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any"
-    }
+    {"src":"./icon-192.png","sizes":"192x192","type":"image/png","purpose":"any"},
+    {"src":"./icon-512.png","sizes":"512x512","type":"image/png","purpose":"any maskable"}
   ]
 }
