@@ -517,18 +517,17 @@ async function clearInterruptedModelCaches() {
 }
 
 function blockUnsafeIOSModelLoad() {
-  setEngine("iPhone対応モード · 生成は停止中", "クラッシュ防止 · 約2.25 GBモデル");
+  setEngine("iPhone 12シリーズ · 生成モデル未対応", "安全な軽量モデルを検証中");
   openModal({
-    eyebrow:"iPhoneのメモリ保護",
-    title:"このiPhoneではモデルをダウンロードしません",
-    content:"現在のJanus-Pro-1Bは約2.25GBのモデルです。Safariはモデル本体に加えてGPU・WASM用のメモリも必要とするため、この端末ではダウンロード中または読み込み中にSafariが終了する可能性があります。クラッシュを繰り返さないよう、iPhoneではモデル取得を開始しない設定にしました。高品質の完全オンデバイス生成を安定して動かせる、より小さく十分な品質のモデルはまだ確認できていません。",
+    eyebrow:"iPhone向け生成エンジン",
+    title:"iPhone向けモデルは準備中です",
+    content:"現在搭載しているJanus-Pro-1Bは約2.25GBあり、モデル本体以外にもGPU・WASM用メモリが必要です。iPhone 12シリーズで安定動作することを確認できていないため、強制的なダウンロードは行いません。機種判定を外して無理に読み込ませると、Safariの終了や端末の動作不安定につながる可能性があります。画面、写真の読み込み、端末内ライブラリは引き続き利用できます。",
     actions:[{label:"閉じる",kind:"primary",onClick:closeModal}]
   });
 }
 
 async function loadModel() {
   if (isIOSBrowser()) {
-    await clearInterruptedModelCaches();
     blockUnsafeIOSModelLoad();
     return false;
   }
@@ -568,7 +567,6 @@ async function loadModel() {
 }
 async function ensureModel() {
   if (isIOSBrowser()) {
-    await clearInterruptedModelCaches();
     blockUnsafeIOSModelLoad();
     return false;
   }
@@ -610,8 +608,8 @@ async function runGeneration() {
   $("doneButton").disabled=true;
   $("workingOverlay").hidden=false;
   setProgress("画像を作成中…",null);
-  const c=await getClient();
   try {
+    const c=await getClient();
     const {promise,abort}=c.generate({prompt},undefined,{busyPolicy:"reject"});
     abortCurrent=abort;
     const result=await promise;
@@ -705,8 +703,7 @@ async function init() {
     } catch {}
   }
   if (isIOSBrowser()) {
-    await clearInterruptedModelCaches();
-    setEngine("iPhone対応モード · 生成は停止中","クラッシュ防止 · 約2.25 GBモデル");
+    setEngine("iPhone 12シリーズ · 生成モデル未対応","安全な軽量モデルを検証中");
   } else {
     const gpu=await detectGpu();
     if(!gpu.ok)setEngine("WebGPUを利用できません","この端末では生成できません");
