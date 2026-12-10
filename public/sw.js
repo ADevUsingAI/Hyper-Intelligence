@@ -1,21 +1,14 @@
 'use strict';
-const CACHE_NAME = "playground-shell-v5";
+const CACHE_NAME = "playground-shell-v6";
 const BASE = "/Image-Playground/";
-const VERSION = "20261210c";
 const ICONS = [
-  "favicon.ico",
-  "playground-icon-16.png",
-  "playground-icon-32.png",
-  "playground-icon-64.png",
-  "playground-icon-180.png",
-  "playground-icon-192.png",
-  "playground-icon-512.png"
+  "playground-icon-16-v20261210c.png",
+  "playground-icon-32-v20261210c.png",
+  "playground-icon-64-v20261210c.png",
+  "playground-icon-180-v20261210c.png",
+  "playground-icon-192-v20261210c.png"
 ];
-const SHELL = [
-  BASE,
-  BASE + "manifest.webmanifest",
-  ...ICONS.map(name => BASE + name + "?v=" + VERSION)
-];
+const SHELL = [BASE, BASE + "manifest.webmanifest", ...ICONS.map(name => BASE + name)];
 self.addEventListener("install", event => event.waitUntil((async () => {
   const cache = await caches.open(CACHE_NAME);
   await cache.addAll(SHELL);
@@ -57,9 +50,7 @@ self.addEventListener("fetch", event => {
     const cached = await cache.match(request, { ignoreSearch: true });
     if (cached) return cached;
     const response = await fetch(request);
-    if (response.ok && response.type === "basic") {
-      await cache.put(request, response.clone());
-    }
+    if (response.ok && response.type === "basic") await cache.put(request, response.clone());
     return response;
   })());
 });
@@ -68,8 +59,8 @@ self.addEventListener("push", event => {
   try { if (event.data) payload = { ...payload, ...event.data.json() }; } catch {}
   event.waitUntil(self.registration.showNotification(payload.title, {
     body: payload.body,
-    icon: BASE + "playground-icon-192.png?v=" + VERSION,
-    badge: BASE + "playground-icon-32.png?v=" + VERSION,
+    icon: BASE + "playground-icon-192-v20261210c.png",
+    badge: BASE + "playground-icon-32-v20261210c.png",
     data: { url: payload.url || BASE },
     tag: "playground-push"
   }));
