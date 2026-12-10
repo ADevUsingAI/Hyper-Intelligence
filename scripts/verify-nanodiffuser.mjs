@@ -17,5 +17,6 @@ check("External ONNX weights must be passed explicitly",worker.includes("externa
 check("Model must be 512x512 and one-step",worker.includes("width !== 512") && worker.includes("sampleCoefficient"));
 check("Worker must offload inference from the UI thread",client.includes("new Worker(new URL(\"./nanodiffuser-worker.js\""));
 check("WASM binary must be copied into the PWA",copyScript.includes("ort-wasm-simd-threaded.wasm"));
+check("WASM module loader must be copied with the matching binary",copyScript.includes("ort-wasm-simd-threaded.mjs"));
 if(failures.length){console.error("NanoDiffuser verification failed:\n - "+failures.join("\n - "));process.exitCode=1;}
 else console.log("NanoDiffuser PWA architecture verification passed.");
