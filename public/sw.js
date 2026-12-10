@@ -40,7 +40,7 @@ self.addEventListener("fetch", event => {
     })());
     return;
   }
-  if (url.pathname.includes("/assets/") || SHELL.includes(url.pathname)) {
+  if (url.pathname.includes("/assets/") || url.pathname === BASE || url.pathname === BASE + "manifest.webmanifest" || /playground-icon-(16|32|180|192)\\.png$/.test(url.pathname)) {
     event.respondWith((async () => {
       const cache = await caches.open(CACHE_NAME);
       const cached = await cache.match(request);
