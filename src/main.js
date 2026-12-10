@@ -517,7 +517,7 @@ async function clearInterruptedModelCaches() {
 }
 
 function blockUnsafeIOSModelLoad() {
-  setEngine("iPhoneでのモデル読み込みを停止", "クラッシュ防止 · 約2.25 GBモデル");
+  setEngine("iPhone対応モード · 生成は停止中", "クラッシュ防止 · 約2.25 GBモデル");
   openModal({
     eyebrow:"iPhoneのメモリ保護",
     title:"このiPhoneではモデルをダウンロードしません",
@@ -633,7 +633,7 @@ async function runGeneration() {
     if(notificationAllowed&&document.visibilityState==="visible") {
       try {
         const registration=await navigator.serviceWorker?.getRegistration();
-        if(registration)await registration.showNotification("Playground",{body:"画像ができました。",icon:BASE+"icon-192.png",tag:"playground-done"});
+        if(registration)await registration.showNotification("Playground",{body:"画像ができました。",icon:BASE+"playground-icon-192.png?v=20261210b",tag:"playground-done"});
       } catch {}
     }
   } catch(error) {
@@ -706,7 +706,7 @@ async function init() {
   }
   if (isIOSBrowser()) {
     await clearInterruptedModelCaches();
-    setEngine("iPhoneでのモデル読み込みを停止","クラッシュ防止 · 約2.25 GBモデル");
+    setEngine("iPhone対応モード · 生成は停止中","クラッシュ防止 · 約2.25 GBモデル");
   } else {
     const gpu=await detectGpu();
     if(!gpu.ok)setEngine("WebGPUを利用できません","この端末では生成できません");
