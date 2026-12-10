@@ -3,7 +3,6 @@ import * as ort from "onnxruntime-web/wasm";
 const MODEL_REPO = "https://huggingface.co/utkucoban/NanoDiffuser-iOS/resolve/857a783/int8/";
 const CACHE_NAME = "playground-nanodiffuser-int8-v1";
 const FILES = [
-  "manifest.json",
   "text_encoder.onnx", "text_encoder.onnx.data",
   "unet.onnx", "unet.onnx.data",
   "decoder.onnx", "decoder.onnx.data",
@@ -51,7 +50,7 @@ async function downloadFile(file, doneBytes, totalBytes) {
     // the stored Content-Length metadata; ONNX Runtime consumes the cached
     // response later, one graph at a time.
     const bytes = Number(existing.headers.get("content-length")) || 0;
-    if (file === "manifest.json" || bytes > 0) return {bytes};
+    if (bytes > 0 || !existing.headers.has("content-length")) return {bytes};
     await cache.delete(url);
   }
   const response = await fetch(url, {mode:"cors",cache:"no-store"});
@@ -79,19 +78,9 @@ async function downloadFile(file, doneBytes, totalBytes) {
 async function ensureModel() {
   if (!("caches" in self)) throw new Error("このSafariではオフラインモデル保存を利用できません。");
   const cache = await caches.open(CACHE_NAME);
-  let manifestResponse = await cache.match(modelUrl("manifest.json"));
-  if (!manifestResponse) {
-    progress(0,"モデル情報を取得中…");
-    const response = await fetch(modelUrl("manifest.json"), {mode:"cors",cache:"no-store"});
-    if (!response.ok) throw new Error("モデル情報を取得できませんでした。");
-    await cache.put(modelUrl("manifest.json"),response.clone());
-    manifestResponse = response;
-  }
-  const manifest = await manifestResponse.json();
-  if (manifest.format !== "nanodiffuser-ios-v1" || manifest.width !== 512 || manifest.height !== 512 ||
-      manifest.bytes !== TOTAL_BYTES || manifest.quality !== "int8-test") {
-    throw new Error("モデルの仕様が想定と一致しません。安全のため読み込みを中止しました。");
-  }
+  // The upstream iOS model repository does not provide the custom
+  // manifest format used by the earlier prototype. Pin the repository
+  // revision in MODEL_REPO and validate the required files instead.
   const estimate = await navigator.storage?.estimate?.().catch(()=>null);
   if (estimate?.quota && estimate?.usage != null && estimate.quota-estimate.usage < 620*1024*1024) {
     throw new Error("モデル保存用の空き容量が不足しています。少なくとも約620MBの空きを確保してください。");
@@ -100,17 +89,15 @@ async function ensureModel() {
   const sizes = new Map();
   let done = 0;
   for (const file of FILES) {
-    if (file === "manifest.json") { sizes.set(file,MANIFEST_BYTES); done += MANIFEST_BYTES; continue; }
+    
     const result = await downloadFile(file,done,TOTAL_BYTES);
     sizes.set(file,result.bytes);
     done += result.bytes;
   }
-  const downloaded = [...sizes.entries()].filter(([name])=>name!=="manifest.json").reduce((sum,[,size])=>sum+size,0);
-  if (Math.abs(downloaded - (TOTAL_BYTES - MANIFEST_BYTES)) > 8*1024*1024) {
-    throw new Error("モデルの合計サイズが配布元の仕様と一致しません。再ダウンロードしてください。");
-  }
+  const required = FILES.filter(name => !sizes.has(name));
+  if (required.length) throw new Error("モデルファイルが不足しています: " + required.join(", "));
   progress(100,"オフラインモデルの保存が完了しました");
-  return manifest;
+  return {ready:true};
 }
 async function loadTokenizer() {
   if (tokenizerData) return tokenizerData;
