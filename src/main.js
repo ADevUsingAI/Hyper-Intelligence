@@ -1,5 +1,4 @@
 import "./style.css";
-import { Txt2ImgWorkerClient } from "web-txt2img";
 
 const $ = (id) => document.getElementById(id);
 const BASE = import.meta.env.BASE_URL;
@@ -40,6 +39,7 @@ const CATEGORIES = [
 ];
 
 let client = null;
+let clientPromise = null;
 let modelLoaded = false;
 let modelLoading = false;
 let generating = false;
@@ -500,8 +500,23 @@ async function getStorage() {
   } catch { return null; }
 }
 async function getClient() {
-  if (!client) client=Txt2ImgWorkerClient.createDefault();
-  return client;
+  if (isIOSBrowser()) {
+    throw new Error("iOS Safariではこのブラウザー用生成エンジンを起動できません。");
+  }
+  if (client) return client;
+  if (!clientPromise) {
+    clientPromise = import("web-txt2img").then(({ Txt2ImgWorkerClient }) => {
+      if (typeof Txt2ImgWorkerClient?.createDefault !== "function") {
+        throw new Error("画像生成エンジンを初期化できませんでした。");
+      }
+      client = Txt2ImgWorkerClient.createDefault();
+      return client;
+    }).catch(error => {
+      clientPromise = null;
+      throw error;
+    });
+  }
+  return clientPromise;
 }
 
 function isIOSBrowser() {

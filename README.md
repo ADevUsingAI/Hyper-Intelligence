@@ -2,6 +2,19 @@
 
 iPhone-first PWA with an Image Playground-inspired composition screen.
 
+## iOS Safari execution safety
+
+The inference package is now loaded with a dynamic import only after a compatible browser starts model setup. Opening the PWA on iPhone does not download or initialize the worker/AI runtime bundle. Both the model loader and setup flow keep an explicit iOS guard; an accidental internal call to the client factory is also rejected on iOS.
+
+This is an intentional safety boundary, not an iPhone generation implementation. The current `web-txt2img` SD-Turbo adapter advertises WebGPU and experimental WASM paths; it does not implement the ONNX Runtime WebGL execution provider. Its WASM path is explicitly described by that project's maintainers as experimental and not recommended for production. The SD-Turbo assets are approximately 2.34 GiB, so enabling this fallback would not establish reliable operation on an iPhone 12 mini.
+
+For a local/offline iPhone 12 mini generation engine, the supported direction is a native iOS host using Apple's Core ML Stable Diffusion pipeline and a converted mobile model. Apple's project documents iOS 16.2+ and A14-class devices, and includes an historical iPhone 12 mini benchmark for a particular 512×512 Stable Diffusion 2.1 configuration. That benchmark is not a guarantee for this app. Apple also documents memory-reduction options and warns that peak memory can exceed 2 GB. A native Xcode project, model conversion/distribution, signing, and physical-device validation are separate work; none is provided by a Safari PWA or completed by this repository update.
+
+References:
+- [ONNX Runtime Web compatibility](https://onnxruntime.ai/docs/get-started/with-javascript/web.html)
+- [web-txt2img SD-Turbo adapter](https://github.com/lacerbi/web-txt2img/blob/main/packages/web-txt2img/src/adapters/sd-turbo.ts)
+- [Apple ml-stable-diffusion](https://github.com/apple-aiml-research/ml-stable-diffusion)
+
 ## iPhone 12-series image generation
 
 The current PWA engine uses `web-txt2img` with Janus-Pro-1B. Its model files are approximately 2.25 GB, before runtime buffers and working memory. The package also offers SD-Turbo, but that model is approximately 2.3 GB; swapping to it does not create a smaller iPhone model.
