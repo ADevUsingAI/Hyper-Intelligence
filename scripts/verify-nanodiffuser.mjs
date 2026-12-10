@@ -1,0 +1,21 @@
+import { readFile, stat } from "node:fs/promises";
+import { join } from "node:path";
+const pkg = JSON.parse(await readFile("package.json","utf8"));
+const main = await readFile("src/main.js","utf8");
+const worker = await readFile("src/nanodiffuser-worker.js","utf8");
+const client = await readFile("src/nanodiffuser-client.js","utf8");
+const copyScript = await readFile("scripts/copy-ort-wasm.mjs","utf8");
+const failures = [];
+const check = (label,ok) => { if(!ok) failures.push(label); };
+check("ONNX Runtime Web must be pinned",pkg.dependencies?.["onnxruntime-web"]==="1.33.0");
+check("iOS must use the NanoDiffuser PWA engine",main.includes("prepareNanoDiffuser") && main.includes("engine.generate(prompt"));
+check("Native WKWebView bridge must be absent from runtime",!main.includes("playgroundNative") && !main.includes("beginNativeGeneration"));
+check("Model must be pinned to a fixed revision",worker.includes("/resolve/857a783/int8/"));
+check("Model must use ONNX Runtime WASM CPU",worker.includes('executionProviders:["wasm"]'));
+check("Model download must be stored in Cache API",worker.includes("caches.open(CACHE_NAME)") && worker.includes("cache.put(url"));
+check("External ONNX weights must be passed explicitly",worker.includes("externalData:[{path:dataName,data:weightsBlob}]"));
+check("Model must be 512x512 and one-step",worker.includes("width !== 512") && worker.includes("sampleCoefficient"));
+check("Worker must offload inference from the UI thread",client.includes("new Worker(new URL(\"./nanodiffuser-worker.js\""));
+check("WASM binary must be copied into the PWA",copyScript.includes("ort-wasm-simd-threaded.wasm"));
+if(failures.length){console.error("NanoDiffuser verification failed:\n - "+failures.join("\n - "));process.exitCode=1;}
+else console.log("NanoDiffuser PWA architecture verification passed.");

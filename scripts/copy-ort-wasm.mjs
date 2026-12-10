@@ -1,0 +1,12 @@
+import { mkdir, copyFile } from "node:fs/promises";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+const root = dirname(fileURLToPath(import.meta.url));
+const require = createRequire(import.meta.url);
+const packageJson = require.resolve("onnxruntime-web/package.json");
+const source = join(dirname(packageJson),"dist","ort-wasm-simd-threaded.wasm");
+const destinationDir = join(root,"..","public","ort");
+await mkdir(destinationDir,{recursive:true});
+await copyFile(source,join(destinationDir,"ort-wasm-simd-threaded.wasm"));
+console.log("Copied ONNX Runtime WebAssembly binary.");
