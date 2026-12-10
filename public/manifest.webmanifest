@@ -1,0 +1,18 @@
+{
+  "id": "/Image-Playground/",
+  "name": "Image Playground",
+  "short_name": "Playground",
+  "description": "An on-device creative image studio.",
+  "start_url": "/Image-Playground/",
+  "scope": "/Image-Playground/",
+  "display": "standalone",
+  "display_override": ["standalone", "fullscreen"],
+  "orientation": "portrait",
+  "background_color": "#11101b",
+  "theme_color": "#11101b",
+  "categories": ["photo", "art", "entertainment"],
+  "icons": [
+    { "src": "/Image-Playground/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "/Image-Playground/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" }
+  ]
+}

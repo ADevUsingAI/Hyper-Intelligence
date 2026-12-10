@@ -1,167 +1,122 @@
 <!doctype html>
 <html lang="ja">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover,user-scalable=no">
-<meta name="theme-color" content="#050814">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="MOTION">
-<meta name="mobile-web-app-capable" content="yes">
-<link rel="manifest" href="./manifest.webmanifest">
-<link rel="icon" href="./icon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="./apple-touch-icon.png">
-<title>MOTION</title>
-<style>
-:root{color-scheme:dark;--stroke:rgba(255,255,255,.16);--fg:#f7f8ff}
-*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;width:100%;height:100%;height:100dvh;overflow:hidden;background:#050814;color:var(--fg);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Helvetica Neue",sans-serif;overscroll-behavior:none}
-body{position:fixed;inset:0;touch-action:pan-y}
-#stage{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
-#fallback{position:absolute;inset:0;display:none;background:radial-gradient(ellipse at 50% 40%,#5275b8,#10172c 52%,#03050c);animation:drift 16s ease-in-out infinite alternate}
-@keyframes drift{from{transform:scale(1) rotate(-2deg)}to{transform:scale(1.15) rotate(2deg)}}
-#settings{position:absolute;inset:0;z-index:5;display:none;overflow:auto;overscroll-behavior:contain;padding:calc(env(safe-area-inset-top) + 18px) 18px calc(env(safe-area-inset-bottom) + 20px);background:rgba(5,8,18,.42);backdrop-filter:blur(32px) saturate(150%);-webkit-backdrop-filter:blur(32px) saturate(150%)}
-#settings.open{display:block}
-.panel{width:min(100%,560px);margin:0 auto}
-.tools{display:flex;justify-content:flex-end;gap:9px;margin-bottom:18px}
-.tool,.close,.add,.theme{border:1px solid var(--stroke);background:rgba(255,255,255,.1);color:#fff;border-radius:14px;min-height:42px;padding:0 14px;font:500 13px -apple-system,BlinkMacSystemFont,sans-serif;backdrop-filter:blur(20px)}
-.close{width:44px;padding:0;font-size:20px}
-.block{padding:15px 0;border-top:1px solid rgba(255,255,255,.14)}
-.blockhead{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
-.blockhead span{font-size:10px;letter-spacing:.2em;color:#ffffff9a}
-.scenes{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
-.scene{height:54px;border:1px solid rgba(255,255,255,.18);border-radius:11px;overflow:hidden;position:relative;background:linear-gradient(135deg,var(--c1),var(--c2));opacity:.78}
-.scene:after{content:"";position:absolute;inset:0;background:radial-gradient(circle at 34% 28%,#ffffffaa,transparent 30%),linear-gradient(145deg,transparent 35%,#0003)}
-.scene.selected{outline:2px solid white;outline-offset:2px;opacity:1}
-.themebar{display:flex;gap:8px}
-.theme{flex:1}
-.theme.active{background:rgba(255,255,255,.3);border-color:#fff}
-.urlrow{display:flex;gap:8px}
-#url{min-width:0;flex:1;height:45px;border:1px solid var(--stroke);border-radius:13px;background:rgba(255,255,255,.08);color:white;padding:0 13px;font:13px -apple-system,BlinkMacSystemFont,sans-serif;outline:none}
-#url::placeholder{color:#ffffff70}
-.add{font-size:19px;min-width:48px;padding:0}
-#saved{display:grid;gap:6px;margin-top:10px}
-.link{display:flex;align-items:center;gap:9px;padding:8px;border:1px solid rgba(255,255,255,.12);border-radius:12px;background:rgba(255,255,255,.055)}
-.linkplay{width:34px;height:34px;flex:none;border:0;border-radius:9px;background:rgba(255,255,255,.14);color:white;font-size:15px}
-.domain{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#ffffffc9;font-size:12px}
-.remove{border:0;background:transparent;color:#ffffff9a;padding:8px 10px;font-size:18px}
-#player{position:absolute;inset:0;z-index:8;display:none;background:#000;align-items:center;justify-content:center}
-#player.open{display:flex}
-#player video,#player iframe{width:100%;height:100%;border:0;background:#000;object-fit:contain}
-#playerClose{position:absolute;z-index:2;top:calc(env(safe-area-inset-top) + 12px);right:15px;width:42px;height:42px;border:1px solid #ffffff44;border-radius:50%;background:#10131c99;color:white;font-size:22px;backdrop-filter:blur(16px)}
-#shader-source{display:none}
-@media(prefers-reduced-motion:reduce){#fallback{animation:none}}
-</style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#11101b">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Playground">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="color-scheme" content="dark">
+  <link rel="manifest" href="%BASE_URL%manifest.webmanifest">
+  <link rel="icon" href="%BASE_URL%icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="%BASE_URL%apple-touch-icon.png">
+  <title>Image Playground</title>
 </head>
 <body>
-<canvas id="stage" aria-label="Full-screen animated artwork"></canvas><div id="fallback"></div>
-<div id="settings" aria-hidden="true">
- <div class="panel">
-  <div class="tools"><button class="tool" id="wake" aria-label="Keep screen awake">◉</button><button class="close" id="close" aria-label="Close settings">×</button></div>
-  <section class="block"><div class="blockhead"><span>SCENES</span><span id="sceneNumber">01 / 30</span></div><div class="scenes" id="scenes"></div></section>
-  <section class="block"><div class="blockhead"><span>APPEARANCE</span></div><div class="themebar"><button class="theme active" data-theme="auto">AUTO</button><button class="theme" data-theme="light">☼</button><button class="theme" data-theme="dark">☾</button></div></section>
-  <section class="block"><div class="blockhead"><span>VIDEO LINKS</span><span id="linkCount">00 / 15</span></div><div class="urlrow"><input id="url" type="url" inputmode="url" autocomplete="url" placeholder="https://"><button class="add" id="add" aria-label="Save URL">＋</button></div><div id="saved"></div></section>
- </div>
-</div>
-<div id="player"><button id="playerClose" aria-label="Close video">×</button></div>
-<script id="shader-source" type="x-shader/x-fragment">
-precision highp float;
-uniform vec2 u_res;uniform float u_time;uniform float u_from;uniform float u_to;uniform float u_mix;uniform float u_light;
-float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453123);}
-float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y);}
-float fbm(vec2 p){float v=0.,a=.5;for(int i=0;i<5;i++){v+=a*noise(p);p*=2.03;a*=.5;}return v;}
-float line(float x,float w){return abs(x)-w;}
-mat2 rot(float a){float c=cos(a),s=sin(a);return mat2(c,-s,s,c);}
-vec3 spectrum(float x){return .5+.5*cos(6.2831853*(x+vec3(0.,.33,.67)));}
-vec3 art(float s,vec2 p,float t){
- float r=length(p),a=atan(p.y,p.x),d=1.,detail=0.,extra=0.,fill=0.;vec2 q=p;
- if(s<.5){float w=.18*sin(p.x*2.4+t*.62)+.07*sin(p.x*5.2-t*.37);d=line(p.y-w-.04*cos(t*.4),.075+.018*sin(p.x*2.+t));detail=sin(p.x*3.1+t*.5)+p.y*2.;extra=exp(-abs(p.y-w)*5.)*.45;}
- else if(s<1.5){q=rot(.14*sin(t*.25))*p;d=line(q.y-.17*sin(q.x*2.3+t*.5)-.07*sin(q.x*5.-t*.3),.035);detail=sin(q.x*4.+t)+sin(q.x*9.-t*.6);extra=.45*fbm(q*3.+t*.05);}
- else if(s<2.5){d=r-(.34+.018*sin(t*.7));detail=a*2.+t*.2;fill=1.-smoothstep(.02,.12,d);extra=exp(-abs(r-.29)*12.)*.5;}
- else if(s<3.5){float curtain=p.x-.17*sin(p.y*2.1+t*.25)-.07*sin(p.y*5.-t*.3);d=line(curtain,.12*(.5+.5*sin(p.y*2.+t*.13)));detail=fbm(vec2(p.y*2.2+t*.06,p.x*2.));extra=sin(p.y*5.+t*.2)*.5+.5;}
- else if(s<4.5){float md=9.;for(int i=0;i<7;i++){float fi=float(i);vec2 c=.31*vec2(cos(fi*6.28318/7.+t*.23),sin(fi*6.28318/7.+t*.23));md=min(md,length(p-c)-(.055+.012*sin(t+fi)));}d=md;detail=a*2.+t*.3;extra=exp(-r*2.5)*.4;}
- else if(s<5.5){float k=abs(r-(.29+.035*sin(3.*a+t*.45)+.018*cos(7.*a-t*.27)));d=k-.018;detail=a*4.+t*.3;extra=exp(-abs(k)*20.)*.7;}
- else if(s<6.5){float tri=abs(cos(a*3.));d=r-(.33/(.58+.42*tri));detail=floor((a+3.14159)*3./6.28318)*.6+r*3.;extra=(1.-tri)*.65;}
- else if(s<7.5){q=p;float n=fbm(q*3.+vec2(t*.08,-t*.05));q+=.17*vec2(sin(q.y*4.+t*.25+n),cos(q.x*4.-t*.2+n));d=line(fbm(q*5.)-.48,.026);detail=n*2.+q.x;extra=fbm(q*2.)*.8;}
- else if(s<8.5){d=r-(.27+.11*cos(a*8.+.24*sin(t*.3)));detail=a*8./6.28318;extra=exp(-abs(d)*8.)*.5;}
- else if(s<9.5){float ca=sin(p.x*7.+t*.18)*sin(p.y*7.-t*.14)+sin(p.x*11.-p.y*6.+t*.1);d=line(ca,.16);detail=ca*2.+fbm(p*4.);extra=abs(ca)*.42;}
- else if(s<10.5){float z=abs(fract(r*8.-t*.22)-.5);d=z-.045;detail=r*7.-t*.2;extra=exp(-r*1.4)*.55;}
- else if(s<11.5){float wave=.34*sin(p.x*2.2+t*.25)/(1.+.65*cos(p.x*2.2+t*.25)*cos(p.x*2.2+t*.25));d=line(p.y-wave,.026);detail=p.x*3.+t*.12;extra=exp(-abs(p.y-wave)*5.)*.6;}
- else if(s<12.5){float w=.04*sin(p.x*13.+t*.45)+.025*sin(p.x*29.-t*.25)+.012*sin(p.x*61.+t*.2);d=line(p.y-w-.16*sin(p.x*2.+t*.2),.014);detail=p.x*5.+t*.2;extra=exp(-abs(p.y-w)*4.)*.55;}
- else if(s<13.5){float md=8.;for(int i=0;i<9;i++){float fi=float(i);vec2 c=.36*vec2(cos(fi*2.4+t*.16),sin(fi*1.7+t*.2));md=min(md,length(p-c)-(.025+.02*hash(vec2(fi,2.))));}d=md;detail=a*3.+t*.16;extra=exp(-r*1.5)*.5;}
- else if(s<14.5){float rays=abs(sin(a*22.+.16*sin(t*.3)));d=line(r-(.31+.1*rays),.012);detail=rays+a;extra=rays*.6;}
- else if(s<15.5){float arm=sin(a*3.2+log(max(r,.025))*4.4-t*.23);d=line(arm,.075)*smoothstep(.02,.14,r);detail=arm+r*2.;extra=exp(-r*2.)*.8;}
- else if(s<16.5){float n=fbm(p*3.+vec2(t*.025,t*.018));float m=fbm(p*6.-vec2(t*.03,t*.01));d=line(n-.52,.1);detail=m+n;extra=m*.55;}
- else if(s<17.5){q=rot(.35*sin(t*.2))*p;float w=.16*sin(q.x*2.6+t*.2)+.07*sin(q.x*7.-t*.27);d=line(q.y-w,.025);detail=q.x*4.+w*8.;extra=exp(-abs(q.y-w)*5.)*.8;}
- else if(s<18.5){float hex=abs(cos(a*6.));d=r-(.29/(.72+.28*hex));detail=floor((a+3.14159)*6./6.28318)+r;extra=hex*.5;}
- else if(s<19.5){float d1=length(p-.24*vec2(cos(t*.32),sin(t*.32)))-.13;float d2=length(p+.24*vec2(cos(t*.32),sin(t*.32)))-.13;d=min(d1,d2);detail=a*2.+t*.2;extra=exp(-r*1.6)*.45;}
- else if(s<20.5){q=p+.045*vec2(sin(p.y*9.+t*.3),cos(p.x*8.-t*.25));float n=fbm(q*4.);d=line(n-.48,.045);detail=n*3.;extra=abs(n-.5)*1.5;}
- else if(s<21.5){float m=sin(p.x*28.+sin(p.y*8.+t*.18)*2.);float n=sin(p.y*26.-sin(p.x*7.-t*.16)*2.);d=line(m*n,.1);detail=m+n;extra=abs(m*n)*.45;}
- else if(s<22.5){q=p;float fold=0.;for(int i=0;i<4;i++){q=abs(q)-.18;q=rot(.65)*q;fold+=length(q)*.7;}d=line(fract(fold*3.+t*.025)-.5,.035);detail=fold;extra=exp(-r*2.)*.5;}
- else if(s<23.5){float bands=p.x+.12*sin(p.y*4.+t*.18);d=line(fract(bands*3.)-.5,.045);detail=p.y*2.+p.x*3.;extra=sin(p.x*4.+t*.12)*.5+.5;}
- else if(s<24.5){float horizon=p.y+.2+.11*sin(p.x*2.4+t*.2)+.035*sin(p.x*8.-t*.14);d=line(horizon,.018);detail=p.x*2.+t*.1;extra=exp(-abs(horizon)*3.)*.6;}
- else if(s<25.5){float corona=abs(r-(.24+.015*sin(a*18.+t*.3)));float spikes=abs(sin(a*32.+t*.2));d=line(corona-.055*spikes,.012);detail=a*5.+spikes;extra=spikes*.65;}
- else if(s<26.5){d=r-(.3+.075*cos(a*12.+t*.22));detail=a*12./6.28318;extra=exp(-r*2.)*.5;}
- else if(s<27.5){float h=abs(fract((p.x*.86+p.y*.5)*4.)-.5);float v=abs(fract((p.y*.86-p.x*.5)*4.)-.5);d=line(min(h,v),.035);detail=h+v;extra=1.-min(h+v,1.);}
- else if(s<28.5){float f=p.y*p.y-p.x*p.x;d=line(f,.038);detail=a*2.+t*.1;extra=exp(-r*1.5)*.55;}
- else{float wave=p.y+.22+.13*sin(p.x*2.1+t*.15)+.07*cos(p.x*4.8-t*.1);float veil=fbm(vec2(p.x*2.8+t*.02,p.y*1.2));d=line(wave+veil*.1,.035);detail=veil+p.x;extra=veil*.65;}
- float edge=exp(-abs(d)*48.);float halo=exp(-abs(d)*9.);float body=1.-smoothstep(-.07,.02,d);
- vec3 hue=spectrum(s*.039+detail*.13+.08*sin(t*.2));vec3 pigment=mix(hue,hue*.52+vec3(.10,.13,.19),u_light);
- vec3 bg=mix(vec3(.004,.008,.023),vec3(.955,.965,.98),u_light);float vignette=1.-.24*smoothstep(.35,1.45,r);
- vec3 col=bg*(.91+.09*noise(p*2.8+t*.015));col+=pigment*(.10*halo+.75*edge+.24*body+.24*extra);
- col+=mix(vec3(.92,.98,1.),vec3(.18,.25,.37),u_light)*edge*(.38+.3*sin(detail*3.+t*.2));
- col+=spectrum(s*.039+extra*.2)*halo*.10;col*=vignette;col=pow(max(col,vec3(0.)),vec3(.92));return clamp(col,0.,1.);
-}
-void main(){vec2 p=(gl_FragCoord.xy-.5*u_res)/u_res.y;vec3 a=art(u_from,p,u_time),b=art(u_to,p,u_time);gl_FragColor=vec4(mix(a,b,smoothstep(0.,1.,u_mix)),1.);}
-</script>
-<script>
-(()=>{'use strict';
-const el=id=>document.getElementById(id),canvas=el('stage'),fallback=el('fallback');
-const names=['Liquid Glass','Silk','Glass Orb','Aurora','Pearl Orbit','Chrome Halo','Prism','Fluid Marble','Bloom','Caustics','Tunnel','Infinity','Tides','Droplets','Solar Rings','Galaxy','Cloud','Metal Ribbons','Crystal','Twin Moons','Molten','Moiré','Mandala','Spectrum','Ocean','Corona','Petals','Hex Glass','Loop','Northern Light'];
-const palettes=Array.from({length:30},(_,i)=>{const h=(i*.137)%1;return ['hsl('+Math.round(h*360)+' 78% 62%)','hsl('+Math.round(((h+.22)%1)*360)+' 82% 45%)']});
-const gl=canvas.getContext('webgl',{alpha:false,antialias:false,depth:false,stencil:false,powerPreference:'high-performance',preserveDrawingBuffer:false});
-let program=null,uniforms={},raf=0,last=0,elapsed=0,from=0,to=0,transitionAt=0,sceneAt=0,paused=false,automatic=true;
-let appearance='auto',systemDark=matchMedia('(prefers-color-scheme: dark)').matches,wakeEnabled=true,wakeLock=null,firstGesture=false;
-const vs='attribute vec2 a;void main(){gl_Position=vec4(a,0.0,1.0);}',fs=el('shader-source').textContent;
-const darkMedia=matchMedia('(prefers-color-scheme: dark)');
-function effectiveLight(){return appearance==='light'?1:appearance==='dark'?0:(systemDark?0:1)}
-function shader(type,source){const s=gl.createShader(type);gl.shaderSource(s,source);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)){const m=gl.getShaderInfoLog(s);gl.deleteShader(s);throw new Error(m)}return s}
-function initGL(){const v=shader(gl.VERTEX_SHADER,vs),f=shader(gl.FRAGMENT_SHADER,fs);program=gl.createProgram();gl.attachShader(program,v);gl.attachShader(program,f);gl.linkProgram(program);gl.deleteShader(v);gl.deleteShader(f);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(program));gl.useProgram(program);const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,-1,1,1,-1,1,1]),gl.STATIC_DRAW);const a=gl.getAttribLocation(program,'a');gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,2,gl.FLOAT,false,0,0);['u_res','u_time','u_from','u_to','u_mix','u_light'].forEach(n=>uniforms[n]=gl.getUniformLocation(program,n))}
-function resize(){const d=Math.min(devicePixelRatio||1,1.65),w=Math.max(1,Math.floor(innerWidth*d)),h=Math.max(1,Math.floor(innerHeight*d));if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;gl.viewport(0,0,w,h)}}
-function frame(now){raf=requestAnimationFrame(frame);if(!gl||!program)return;if(!last)last=now;const dt=Math.min((now-last)/1000,.05);last=now;if(!paused)elapsed+=dt;if(automatic&&!paused&&elapsed-sceneAt>23.5)selectScene((to+1)%30,true);resize();gl.useProgram(program);gl.uniform2f(uniforms.u_res,canvas.width,canvas.height);gl.uniform1f(uniforms.u_time,elapsed);gl.uniform1f(uniforms.u_from,from);gl.uniform1f(uniforms.u_to,to);gl.uniform1f(uniforms.u_mix,Math.max(0,Math.min(1,(elapsed-transitionAt)/1.55)));gl.uniform1f(uniforms.u_light,effectiveLight());gl.drawArrays(gl.TRIANGLES,0,6)}
-function selectScene(n){from=to;to=(n+30)%30;transitionAt=elapsed;sceneAt=elapsed;el('sceneNumber').textContent=String(to+1).padStart(2,'0')+' / 30';document.querySelectorAll('.scene').forEach((b,i)=>b.classList.toggle('selected',i===to))}
-function settings(open){el('settings').classList.toggle('open',open);el('settings').setAttribute('aria-hidden',String(!open));if(open)document.querySelectorAll('.scene').forEach((b,i)=>b.classList.toggle('selected',i===to))}
-async function requestWake(){if(!wakeEnabled||!('wakeLock'in navigator))return;try{if(wakeLock===null&&document.visibilityState==='visible'){wakeLock=await navigator.wakeLock.request('screen');wakeLock.addEventListener('release',()=>{wakeLock=null})}}catch(e){}}
-function gestureWake(){if(firstGesture)return;firstGesture=true;requestWake()}
-let taps=0,tapTimer=0,touchX=0,touchY=0,touchAt=0;
-document.addEventListener('pointerdown',e=>{gestureWake();if(!el('settings').classList.contains('open')&&!el('player').classList.contains('open')&&e.clientX>innerWidth-90&&e.clientY<105){taps++;clearTimeout(tapTimer);tapTimer=setTimeout(()=>taps=0,3200);if(taps>=15){taps=0;settings(true)}}},{passive:true});
-canvas.addEventListener('pointerdown',e=>{touchX=e.clientX;touchY=e.clientY;touchAt=performance.now()},{passive:true});
-canvas.addEventListener('pointerup',e=>{if(el('settings').classList.contains('open')||el('player').classList.contains('open')||(e.clientX>innerWidth-90&&e.clientY<105))return;const dx=e.clientX-touchX,dy=e.clientY-touchY;if(Math.abs(dx)>48&&Math.abs(dx)>Math.abs(dy)*1.12)selectScene(to+(dx<0?1:-1));else if(Math.abs(dx)<18&&Math.abs(dy)<18&&performance.now()-touchAt<320){if(e.clientX<innerWidth*.22)selectScene(to-1);else if(e.clientX>innerWidth*.78)selectScene(to+1);else paused=!paused}},{passive:true});
-el('close').onclick=()=>settings(false);
-el('wake').onclick=async()=>{wakeEnabled=!wakeEnabled;el('wake').style.opacity=wakeEnabled?'1':'.45';if(wakeEnabled)requestWake();else if(wakeLock){await wakeLock.release().catch(()=>{});wakeLock=null}};
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){last=0;requestWake()}});
-window.addEventListener('resize',()=>{if(gl)resize()},{passive:true});
-darkMedia.addEventListener?.('change',e=>{systemDark=e.matches});
-document.querySelectorAll('[data-theme]').forEach(b=>b.addEventListener('click',()=>{appearance=b.dataset.theme;document.querySelectorAll('[data-theme]').forEach(x=>x.classList.toggle('active',x===b))}));
-const namesForAria=names;const host=el('scenes');
-namesForAria.forEach((name,i)=>{const b=document.createElement('button');b.className='scene'+(i===0?' selected':'');b.type='button';b.setAttribute('aria-label','Scene '+(i+1));b.style.setProperty('--c1',palettes[i][0]);b.style.setProperty('--c2',palettes[i][1]);b.onclick=()=>{selectScene(i);settings(false)};host.append(b)});
-const KEY='hyper-demo-loop-links-v4';let links=[];try{links=JSON.parse(localStorage.getItem(KEY)||'[]');if(!Array.isArray(links))links=[];links=links.filter(x=>typeof x==='string'&&x.startsWith('https://')).slice(0,15)}catch(e){links=[]}
-function hostName(s){try{return new URL(s).hostname.replace(/^www\./,'')}catch(e){return s}}
-function saveLinks(){localStorage.setItem(KEY,JSON.stringify(links));renderLinks()}
-function renderLinks(){const host=el('saved');host.replaceChildren();el('linkCount').textContent=String(links.length).padStart(2,'0')+' / 15';links.forEach((url,i)=>{const row=document.createElement('div');row.className='link';const play=document.createElement('button');play.className='linkplay';play.textContent='▶';play.setAttribute('aria-label','Play '+hostName(url));play.onclick=()=>openVideo(url);const domain=document.createElement('div');domain.className='domain';domain.textContent=hostName(url);const remove=document.createElement('button');remove.className='remove';remove.textContent='×';remove.setAttribute('aria-label','Remove URL');remove.onclick=()=>{links.splice(i,1);saveLinks()};row.append(play,domain,remove);host.append(row)})}
-el('add').onclick=()=>{try{const u=new URL(el('url').value.trim());if(u.protocol!=='https:'||links.length>=15||links.includes(u.href)||u.href.length>2048)return;links.push(u.href);saveLinks();el('url').value=''}catch(e){}};
-el('url').addEventListener('keydown',e=>{if(e.key==='Enter')el('add').click()});
-function youtubeId(u){if(u.hostname==='youtu.be')return u.pathname.slice(1).split('/')[0];if(u.hostname.endsWith('youtube.com')){if(u.pathname==='/watch')return u.searchParams.get('v');const m=u.pathname.match(/\/(?:embed|shorts)\/([^/?]+)/);return m?m[1]:null}return null}
-function vimeoId(u){if(!u.hostname.endsWith('vimeo.com'))return null;const m=u.pathname.match(/\/(?:video\/)?(\d+)/);return m?m[1]:null}
-function openVideo(url){let u;try{u=new URL(url)}catch(e){return}if(u.protocol!=='https:')return;const player=el('player');player.replaceChildren();const close=document.createElement('button');close.id='playerClose';close.textContent='×';close.setAttribute('aria-label','Close video');close.onclick=closeVideo;player.append(close);const yid=youtubeId(u),vid=vimeoId(u),path=u.pathname.toLowerCase();let media;if(/\.(mp4|webm|mov|m4v|ogv|m3u8)$/.test(path)){media=document.createElement('video');media.src=u.href;media.controls=true;media.autoplay=true;media.playsInline=true}else{media=document.createElement('iframe');media.allow='autoplay; encrypted-media; picture-in-picture; fullscreen';media.allowFullscreen=true;media.referrerPolicy='strict-origin-when-cross-origin';if(yid)media.src='https://www.youtube-nocookie.com/embed/'+encodeURIComponent(yid)+'?autoplay=1&playsinline=1';else if(vid)media.src='https://player.vimeo.com/video/'+encodeURIComponent(vid)+'?autoplay=1';else media.src=u.href}player.append(media);player.classList.add('open');settings(false)}
-function closeVideo(){const player=el('player');player.classList.remove('open');player.replaceChildren()}
-el('playerClose').onclick=closeVideo;
-renderLinks();
-requestWake();
-if(gl){try{initGL();selectScene(0);raf=requestAnimationFrame(frame)}catch(e){canvas.style.display='none';fallback.style.display='block'}}
-else{canvas.style.display='none';fallback.style.display='block'}
-if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(()=>{});
-})();
-</script>
+  <div id="app">
+    <header class="topbar">
+      <a class="brand" href="#" aria-label="Playground home">
+        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span class="brand-name">Playground</span>
+      </a>
+      <div class="top-actions">
+        <span class="local-pill"><span class="status-dot"></span> ON-DEVICE</span>
+        <button class="icon-button" id="openSettings" aria-label="Settings" title="Settings">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.7a3.3 3.3 0 1 0 0 6.6 3.3 3.3 0 0 0 0-6.6Z"/><path d="m19.4 13.5 1.1.9-1.4 2.4-1.4-.5a7.5 7.5 0 0 1-1.5.9l-.2 1.5h-2.8l-.3-1.5a7.5 7.5 0 0 1-1.5-.9l-1.4.5-1.4-2.4 1.1-.9a7.8 7.8 0 0 1 0-1.8l-1.1-.9 1.4-2.4 1.4.5a7.5 7.5 0 0 1 1.5-.9l.3-1.5h2.8l.2 1.5a7.5 7.5 0 0 1 1.5.9l1.4-.5 1.4 2.4-1.1.9a7.8 7.8 0 0 1 0 1.8Z" transform="translate(-1 -1) scale(1.04)"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <section class="intro">
+        <div class="eyebrow">YOUR IDEAS, IN A NEW LIGHT</div>
+        <h1>Imagine <span>anything.</span></h1>
+        <p>言葉から、あたらしいビジュアルを。</p>
+      </section>
+
+      <section class="studio-card" aria-label="Image creation studio">
+        <div class="stage" id="stage">
+          <div class="stage-glow glow-one"></div><div class="stage-glow glow-two"></div>
+          <div class="stage-art" id="stageArt" aria-hidden="true">
+            <div class="orb orb-back"></div><div class="orb orb-main"></div>
+            <div class="orbit orbit-a"></div><div class="orbit orbit-b"></div>
+            <span class="spark spark-a"></span><span class="spark spark-b"></span><span class="spark spark-c"></span>
+          </div>
+          <img id="resultImage" class="result-image" alt="Generated image" hidden>
+          <div class="stage-caption" id="stageCaption">
+            <span class="caption-kicker">A CANVAS FOR CURIOSITY</span>
+            <span class="caption-title">Your next idea<br>starts here.</span>
+          </div>
+          <div class="stage-tools" id="resultTools" hidden>
+            <button class="glass-action" id="downloadImage" aria-label="Download image">↓</button>
+            <button class="glass-action" id="shareImage" aria-label="Share image">↗</button>
+          </div>
+          <div class="stage-index"><span class="stage-index-dot"></span><span id="stageState">READY TO CREATE</span></div>
+        </div>
+
+        <div class="prompt-area">
+          <label class="prompt-label" for="prompt">DESCRIBE YOUR IDEA</label>
+          <textarea id="prompt" maxlength="700" rows="2" placeholder="たとえば、夕暮れの海に浮かぶ透明なガラスの灯台…"></textarea>
+          <div class="prompt-bottom">
+            <span class="char-count"><span id="charCount">0</span> / 700</span>
+            <button class="clear-prompt" id="clearPrompt" type="button">クリア</button>
+          </div>
+        </div>
+
+        <div class="style-section">
+          <div class="section-heading"><span>CREATIVE DIRECTION</span><span class="subtle">STYLE</span></div>
+          <div class="style-rail" id="styles">
+            <button class="style-chip active" data-style="dreamlike digital illustration, luminous colors, intricate details"> <span class="style-swatch swatch-dream"></span> Dream</button>
+            <button class="style-chip" data-style="soft watercolor painting, delicate paper texture"> <span class="style-swatch swatch-water"></span> Watercolor</button>
+            <button class="style-chip" data-style="polished 3D render, cinematic studio lighting"> <span class="style-swatch swatch-3d"></span> 3D</button>
+            <button class="style-chip" data-style="editorial paper collage, cut paper layers and tactile texture"> <span class="style-swatch swatch-paper"></span> Collage</button>
+            <button class="style-chip" data-style="whimsical hand-drawn storybook illustration"> <span class="style-swatch swatch-story"></span> Storybook</button>
+          </div>
+        </div>
+
+        <div class="generate-row">
+          <div class="engine-status">
+            <span class="engine-icon">✳</span>
+            <span><strong id="engineLabel">AI model not downloaded</strong><small id="engineDetail">First setup required · approx. 2.25 GB</small></span>
+          </div>
+          <button class="generate-button" id="generate" type="button">
+            <span id="generateLabel">Create</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg>
+          </button>
+        </div>
+        <div class="progress-wrap" id="progressWrap" hidden>
+          <div class="progress-top"><span id="progressLabel">Preparing local model…</span><span id="progressPercent">0%</span></div>
+          <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+          <div class="progress-foot" id="progressFoot">Keep Playground open while the model is being prepared.</div>
+          <button class="text-button" id="cancelTask" type="button">Cancel</button>
+        </div>
+      </section>
+
+      <section class="library-section">
+        <div class="library-header">
+          <div><div class="eyebrow">YOUR COLLECTION</div><h2>Recent creations</h2></div>
+          <button class="text-button" id="clearGallery" type="button">Clear all</button>
+        </div>
+        <div class="gallery" id="gallery">
+          <div class="gallery-empty"><span class="empty-mark">✧</span><span>Your creations will appear here.</span></div>
+        </div>
+      </section>
+
+      <footer class="footer"><span>PLAYGROUND</span><span>LOCAL BY DESIGN · YOUR IMAGES STAY ON THIS DEVICE</span></footer>
+    </main>
+  </div>
+
+  <div class="modal-backdrop" id="modalBackdrop" hidden>
+    <section class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <button class="modal-close" id="closeModal" aria-label="Close">×</button>
+      <div class="modal-eyebrow" id="modalEyebrow">LOCAL MODEL</div>
+      <h2 id="modalTitle">Set up your creative engine</h2>
+      <div class="modal-content" id="modalContent"></div>
+      <div class="modal-actions" id="modalActions"></div>
+    </section>
+  </div>
+  <input type="file" id="imageInput" accept="image/*" hidden>
+  <script type="module" src="/src/main.js"></script>
 </body>
 </html>
