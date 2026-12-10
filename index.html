@@ -47,9 +47,16 @@
           </div>
           <button id="moreButton" class="more-button" aria-label="その他の操作">•••</button>
           <div id="workingOverlay" class="working-overlay" hidden>
-            <div class="working-spinner"></div>
+            <div class="generation-visual" aria-hidden="true">
+              <div class="generation-glow"></div>
+              <div class="generation-orbit orbit-a"></div>
+              <div class="generation-orbit orbit-b"></div>
+              <div class="generation-core"><span>✦</span></div>
+              <div class="generation-sweep"></div>
+            </div>
             <span id="workingLabel">画像を作成中…</span>
             <div class="working-track"><div id="workingBar"></div></div>
+            <div class="generation-caption"><i></i><i></i><i></i></div>
             <button id="cancelButton" class="cancel-button">キャンセル</button>
           </div>
         </div>
