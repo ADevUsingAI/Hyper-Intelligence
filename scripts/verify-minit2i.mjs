@@ -1,0 +1,20 @@
+import { readFile } from "node:fs/promises";
+const pkg=JSON.parse(await readFile("package.json","utf8"));
+const main=await readFile("src/main.js","utf8");
+const worker=await readFile("src/minit2i-worker.js","utf8");
+const client=await readFile("src/minit2i-client.js","utf8");
+const copy=await readFile("scripts/copy-ort-wasm.mjs","utf8");
+const failures=[];
+const check=(label,ok)=>{if(!ok)failures.push(label);};
+check("Unused legacy dependencies removed",!pkg.dependencies?.["web-txt2img"]&&!pkg.dependencies?.["@huggingface/transformers"]);
+check("Desktop uses 314MB MiniT2I",main.includes("MiniT2I WebGPU")&&main.includes("314 * 1024 * 1024"));
+check("Model revision is pinned",worker.includes("cfdc0d1ed60ac43d922b7ba8da4f365dd8579feb"));
+check("WebGPU execution provider is configured",worker.includes('from "onnxruntime-web/webgpu"')&&worker.includes('executionProviders:["webgpu"]'));
+check("T5 tokenizer implementation is included",worker.includes("class T5Tokenizer")&&worker.includes("encodeWord(word)")&&worker.includes("encodePadded(text,length)"));
+check("External INT8 weights are attached",worker.includes('path:"minit2i.onnx.data"')&&worker.includes("weightsBlob"));
+check("Model is cached for offline use",worker.includes("caches.open(CACHE_NAME)")&&worker.includes("cache.put(key"));
+check("RGB output is converted to RGBA",worker.includes("new Uint8ClampedArray(PIXELS*4)")&&worker.includes("*127.5+128"));
+check("Inference runs in a dedicated worker",client.includes('new Worker(new URL("./minit2i-worker.js",import.meta.url)'));
+check("WebGPU runtime JSEP assets are copied",copy.includes("ort-wasm-simd-threaded.jsep.wasm")&&copy.includes("ort-wasm-simd-threaded.jsep.mjs"));
+if(failures.length){console.error("MiniT2I verification failed:\n - "+failures.join("\n - "));process.exitCode=1;}
+else console.log("MiniT2I verification passed.");

@@ -9,12 +9,11 @@
     "preview": "vite preview --host 0.0.0.0",
     "verify:pwa": "node scripts/verify-pwa-assets.mjs",
     "verify:runtime": "node scripts/verify-runtime-strategy.mjs",
-    "verify:nanodiffuser": "node scripts/verify-nanodiffuser.mjs"
+    "verify:nanodiffuser": "node scripts/verify-nanodiffuser.mjs",
+    "verify:minit2i": "node scripts/verify-minit2i.mjs"
   },
   "dependencies": {
-    "@huggingface/transformers": "^3.7.2",
-    "onnxruntime-web": "1.31.1",
-    "web-txt2img": "0.3.1"
+    "onnxruntime-web": "1.31.1"
   },
   "devDependencies": {
     "vite": "^6.0.0"

@@ -23,6 +23,7 @@ jobs:
       - run: npm run verify:pwa
       - run: npm run verify:runtime
       - run: npm run verify:nanodiffuser
+      - run: npm run verify:minit2i
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

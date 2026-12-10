@@ -1,61 +1,55 @@
 # Playground
 
-A PWA-first image playground. Image generation runs locally on the device; no inference server or API key is used.
+PWA-first image playground. モデル取得後は画像生成を端末内で実行します。プロンプトや生成画像を推論サーバーへ送信しません。
 
-## iPhone Safari / Home Screen PWA
+## 実行モデル
 
-The iPhone version uses **NanoDiffuser-iOS int8** with ONNX Runtime WebAssembly (CPU). It does not use Core ML, a native app, WebGPU, or a cloud inference API.
+### iPhone / iPad Safari
+- NanoDiffuser-iOS INT8
+- モデル一式：約475 MB
+- 512 × 512、1ステップ生成
+- ONNX Runtime WebAssembly CPU
+- 初回取得後はCache APIに保存し、オフライン生成に対応
 
-- Model package: approximately 475 MB.
-- Output: 512 × 512.
-- One-step SDXS text-to-image model.
-- First launch downloads the model once and stores it in the browser Cache API.
-- After the model and PWA shell are cached, generation can run offline.
-- Inference runs in a dedicated Web Worker so the interface can remain responsive.
-- ONNX text encoder, U-Net, and decoder sessions are released sequentially to reduce peak memory.
+iPhoneではONNX Runtime WebGPUの非対応環境を避けるためCPUモデルを維持しています。iPhone 12 miniでの実測速度・連続生成安定性は未検証です。
 
-The model card documents an iPhone app using the same int8 ONNX model with ONNX Runtime's native CPU provider. This PWA instead uses ONNX Runtime WebAssembly. The model card's native-iPhone compatibility statement is **not** a benchmark of Safari/WebAssembly. iPhone 12 mini speed, memory use, and repeated-generation stability still require physical-device validation.
+### WebGPU対応のPC / Android
+- MiniT2I-B-16-MF-compact-webgpu-int8
+- モデル一式：約314 MB
+- 512 × 512、4ステップを1つのONNXグラフに統合
+- ONNX Runtime WebGPU
+- WebGPUと \`shader-f16\` 対応GPUが必要
+- 初回取得後はCache APIに保存し、オフライン生成に対応
 
-### First-time setup
+公開者のベンチマークはApple M3 Max上のChromeで約0.55秒/枚です。これは特定環境の測定値であり、全端末で同じ速度になる保証はありません。
 
-1. Open the PWA while online.
-2. Press Generate and accept the model download after reviewing the model licence.
-3. Wait until the model package has been stored.
-4. Once setup is complete, disconnect from the internet and test generation. The PWA shell and model files are cached locally.
+従来のJanus Pro 1Bブラウザモデル（約2.25 GB）から置き換え、モデル容量を約86%削減しました。軽量モデルのため、大型モデルと同等の画質・指示追従を保証するものではありません。
 
-If Safari evicts website data or the user clears website data, the model must be downloaded again. iOS may also reclaim browser storage under device-space pressure.
+## 初回セットアップ
+1. オンライン状態でアプリを開きます。
+2. 生成ボタンを押し、表示される容量とライセンスを確認します。
+3. モデル保存が完了するまで待ちます。
+4. 2回目以降はキャッシュ済みモデルから生成できます。通信を切ってオフライン動作も確認できます。
 
-## Desktop browsers
+ブラウザーがサイトデータを削除した場合や空き容量が不足した場合は再ダウンロードが必要です。
 
-Desktop browsers retain the existing WebGPU-based browser engine. The iPhone Safari path is separate and uses the smaller CPU model.
+## 写真・参照画像
+写真はローカルライブラリに保存されます。現行のテキスト生成モデルは、写真を入力条件にした画像編集には対応していません。
 
-## Photos and reference images
+## モデルとライセンス
+- PC / Android: [MiniT2I compact WebGPU INT8](https://huggingface.co/cfahlgren1/MiniT2I-B-16-MF-compact-webgpu-int8) — MIT
+- iPhone / iPad: [NanoDiffuser-iOS INT8](https://huggingface.co/utkucoban/NanoDiffuser-iOS) — CreativeML Open RAIL++-M
 
-Photos/person images are imported into the local library and stored in IndexedDB. They are not currently passed to the text-to-image model as image-to-image conditioning.
-
-## Model and licence
-
-Model: [utkucoban/NanoDiffuser-iOS — int8 package](https://huggingface.co/utkucoban/NanoDiffuser-iOS/tree/main/int8)
-
-Base model: [IDKiro/sdxs-512-dreamshaper](https://huggingface.co/IDKiro/sdxs-512-dreamshaper)
-
-The model is distributed under CreativeML Open RAIL++-M. Read the included model licence and use restrictions before use. The model is a one-step distilled model; it is not equivalent to a large multi-step Stable Diffusion model or Apple's Image Playground.
+各モデルカードとライセンスを確認して利用してください。
 
 ## Build and verification
-
-```sh
+\`\`\`sh
 npm install
 npm run build
 npm run verify:pwa
 npm run verify:runtime
 npm run verify:nanodiffuser
-```
+npm run verify:minit2i
+\`\`\`
 
-GitHub Actions builds the PWA and verifies that iOS uses only the local ONNX Runtime WebAssembly CPU engine. The build checks do not replace a real iPhone 12 mini test.
-
-## Technical references
-
-- [NanoDiffuser-iOS model card](https://huggingface.co/utkucoban/NanoDiffuser-iOS)
-- [NanoDiffuser int8 package](https://huggingface.co/utkucoban/NanoDiffuser-iOS/tree/main/int8)
-- [ONNX Runtime WebAssembly support](https://onnxruntime.ai/docs/get-started/with-javascript/web.html)
-- [ONNX Runtime Web external data](https://onnxruntime.ai/docs/tutorials/web/large-models.html)
+GitHub Actionsのビルド検証は実機での速度、画質、連続動作を保証するベンチマークではありません。
