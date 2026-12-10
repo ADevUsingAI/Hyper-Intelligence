@@ -143,3 +143,13 @@ button:focus-visible,textarea:focus-visible{outline:2px solid #fff;outline-offse
 .modal-button.danger{background:#672b2b;color:#ffc7c7;border-color:#a84949}
 @media(max-height:720px){.concept-area{padding-bottom:3px}.suggestion-thumb{width:38px;height:38px}.suggestion{flex-basis:51px}.composer-tool{width:39px;height:39px}.prompt-box{height:44px}.canvas-area{min-height:175px}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+
+/* Imported image references */
+.reference-strip{display:flex;align-items:flex-start;gap:10px;flex:none;max-width:100%;overflow-x:auto;overflow-y:hidden;padding:7px 14px 9px;scrollbar-width:none}
+.reference-strip::-webkit-scrollbar{display:none}
+.reference-strip[hidden]{display:none}
+.reference-item{position:relative;flex:0 0 58px;width:58px;display:grid;justify-items:center;gap:4px}
+.reference-item img{display:block;width:48px;height:48px;object-fit:cover;border-radius:14px;border:1px solid #ffffff65;background:#242428;box-shadow:0 2px 8px #0008}
+.reference-label{font-size:8px;line-height:1;color:#d8d8dd}
+.reference-remove{position:absolute;right:0;top:-5px;width:19px;height:19px;border-radius:50%;background:#45454b;color:#fff;border:1px solid #ffffff88;font-size:14px;line-height:15px;display:grid;place-items:center}
+.visually-hidden-file{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important;opacity:0!important;pointer-events:none!important}
