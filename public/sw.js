@@ -1,13 +1,20 @@
 'use strict';
-const CACHE_NAME = "playground-shell-v4";
+const CACHE_NAME = "playground-shell-v5";
 const BASE = "/Image-Playground/";
+const VERSION = "20261210c";
+const ICONS = [
+  "favicon.ico",
+  "playground-icon-16.png",
+  "playground-icon-32.png",
+  "playground-icon-64.png",
+  "playground-icon-180.png",
+  "playground-icon-192.png",
+  "playground-icon-512.png"
+];
 const SHELL = [
   BASE,
   BASE + "manifest.webmanifest",
-  BASE + "playground-icon-180.png?v=20261210b",
-  BASE + "playground-icon-192.png?v=20261210b",
-  BASE + "playground-icon-32.png?v=20261210b",
-  BASE + "playground-icon-16.png?v=20261210b"
+  ...ICONS.map(name => BASE + name + "?v=" + VERSION)
 ];
 self.addEventListener("install", event => event.waitUntil((async () => {
   const cache = await caches.open(CACHE_NAME);
@@ -40,24 +47,29 @@ self.addEventListener("fetch", event => {
     })());
     return;
   }
-  if (url.pathname.includes("/assets/") || url.pathname === BASE || url.pathname === BASE + "manifest.webmanifest" || /playground-icon-(16|32|180|192)\\.png$/.test(url.pathname)) {
-    event.respondWith((async () => {
-      const cache = await caches.open(CACHE_NAME);
-      const cached = await cache.match(request);
-      if (cached) return cached;
-      const response = await fetch(request);
-      if (response.ok && response.type === "basic") await cache.put(request, response.clone());
-      return response;
-    })());
-  }
+  const isAsset = url.pathname.includes("/assets/");
+  const isShell = url.pathname === BASE ||
+    url.pathname === BASE + "manifest.webmanifest" ||
+    ICONS.some(name => url.pathname === BASE + name);
+  if (!isAsset && !isShell) return;
+  event.respondWith((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    const cached = await cache.match(request, { ignoreSearch: true });
+    if (cached) return cached;
+    const response = await fetch(request);
+    if (response.ok && response.type === "basic") {
+      await cache.put(request, response.clone());
+    }
+    return response;
+  })());
 });
 self.addEventListener("push", event => {
   let payload = { title: "Playground", body: "お知らせがあります。" };
   try { if (event.data) payload = { ...payload, ...event.data.json() }; } catch {}
   event.waitUntil(self.registration.showNotification(payload.title, {
     body: payload.body,
-    icon: BASE + "playground-icon-192.png?v=20261210b",
-    badge: BASE + "playground-icon-32.png?v=20261210b",
+    icon: BASE + "playground-icon-192.png?v=" + VERSION,
+    badge: BASE + "playground-icon-32.png?v=" + VERSION,
     data: { url: payload.url || BASE },
     tag: "playground-push"
   }));
