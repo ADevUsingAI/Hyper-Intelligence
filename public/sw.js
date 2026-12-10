@@ -1,5 +1,5 @@
 'use strict';
-const CACHE_NAME = "playground-shell-v12";
+const CACHE_NAME = "playground-shell-v13";
 const BASE = "/Image-Playground/";
 const ASSET_NAMES = [
   "favicon.ico",
@@ -9,7 +9,7 @@ const ASSET_NAMES = [
   "apple-touch-icon-v20261210d.png",
   "pwa-icon-192-v20261210d.png"
 ];
-const SHELL_PATHS = [BASE, BASE + "manifest.webmanifest", BASE + "ort/ort-wasm-simd-threaded.wasm", BASE + "ort/ort-wasm-simd-threaded.mjs", ...ASSET_NAMES.map(name => BASE + name)];
+const SHELL_PATHS = [BASE, BASE + "manifest.webmanifest", BASE + "ort/ort-wasm-simd.wasm", BASE + "ort/ort-wasm-simd.mjs", ...ASSET_NAMES.map(name => BASE + name)];
 self.addEventListener("install", event => event.waitUntil((async () => {
   const cache = await caches.open(CACHE_NAME);
   await cache.addAll(SHELL_PATHS);
