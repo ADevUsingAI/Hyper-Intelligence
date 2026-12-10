@@ -57,6 +57,7 @@ async function downloadFile(file, doneBytes, totalBytes) {
   if (!response.ok || !response.body) throw new Error("モデル取得に失敗しました (" + response.status + "): " + file);
   const [cacheStream, progressStream] = response.body.tee();
   const putPromise = cache.put(url, new Response(cacheStream, {status:response.status,statusText:response.statusText,headers:response.headers}));
+  putPromise.catch(()=>{});
   const reader = progressStream.getReader();
   let received = 0;
   const expected = Number(response.headers.get("content-length")) || 0;

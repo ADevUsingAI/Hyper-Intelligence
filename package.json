@@ -11,7 +11,8 @@
     "verify:runtime": "node scripts/verify-runtime-strategy.mjs",
     "verify:nanodiffuser": "node scripts/verify-nanodiffuser.mjs",
     "verify:minit2i": "node scripts/verify-minit2i.mjs",
-    "verify:theme": "node scripts/verify-theme-ui.mjs"
+    "verify:theme": "node scripts/verify-theme-ui.mjs",
+    "verify:interactions": "node scripts/verify-interactions.mjs"
   },
   "dependencies": {
     "onnxruntime-web": "1.31.1"

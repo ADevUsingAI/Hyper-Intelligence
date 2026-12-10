@@ -25,6 +25,7 @@ jobs:
       - run: npm run verify:nanodiffuser
       - run: npm run verify:minit2i
       - run: npm run verify:theme
+      - run: npm run verify:interactions
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

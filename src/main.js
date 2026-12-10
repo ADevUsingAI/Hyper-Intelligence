@@ -1,4 +1,5 @@
-import "./style.css";
+window.__PLAYGROUND_BOOT_STATE__ = window.__PLAYGROUND_BOOT_STATE__ || {};
+window.__PLAYGROUND_BOOT_STATE__.started = true;
 
 const $ = (id) => document.getElementById(id);
 const BASE = import.meta.env.BASE_URL;
@@ -41,6 +42,7 @@ let miniClient = null;
 let miniClientPromise = null;
 let modelLoaded = false;
 let modelLoading = false;
+let engineMode = "checking"; // mini = WebGPU model, nano = CPU fallback, unsupported = unavailable
 let generating = false;
 let autoGenerationTimer = null;
 let autoGenerationQueued = false;
@@ -79,6 +81,16 @@ function openModal({eyebrow="PLAYGROUND", title, content, actions=[]}) {
   $("closeModal").focus();
 }
 function closeModal() { $("modalBackdrop").hidden = true; }
+let runtimeErrorDialogOpen = false;
+function reportRuntimeError(error, source = "runtime") {
+  console.error("[Playground]", source, error);
+  if (runtimeErrorDialogOpen || !$("modalBackdrop")) return;
+  runtimeErrorDialogOpen = true;
+  if ($("workingOverlay")) hideProgress();
+  openModal({eyebrow:"アプリのエラー",title:"操作を完了できませんでした",content:friendlyError(error) + "。改善しない場合は再読み込みしてください。",actions:[{label:"再読み込み",kind:"primary",onClick:()=>location.reload()}]});
+}
+window.addEventListener("error", event => reportRuntimeError(event.error || event.message, "window.error"));
+window.addEventListener("unhandledrejection", event => reportRuntimeError(event.reason, "unhandledrejection"));
 $("closeModal").addEventListener("click", closeModal);
 $("modalBackdrop").addEventListener("click", e => { if (e.target === $("modalBackdrop")) closeModal(); });
 
@@ -100,8 +112,9 @@ function setProgress(text, pct=null) {
 function hideProgress() { $("workingOverlay").hidden = true; $("workingBar").style.width = "0"; }
 function friendlyError(error) {
   const message = String(error?.message || error || "Unknown error");
-  if (/memory|out of memory|allocation|device lost|device was lost/i.test(message)) return "GPUメモリが足りない可能性があります。Safariのほかのタブを閉じ、端末を再起動してから再試行してください。";
-  if (/fetch|network|failed to load|ERR_/i.test(message)) return "モデルを取得できませんでした。通信状態を確認してから再試行してください。";
+  if (/memory|out of memory|allocation|device lost|device was lost|GPU process/i.test(message)) return "端末のGPUまたはメモリに余裕がありません。Safariのほかのタブを閉じて再試行してください。iPhoneではCPU互換モデルに切り替えることもできます。";
+  if (/webgpu|shader-f16|adapter|gpu/i.test(message)) return "この端末でWebGPUを初期化できませんでした。ページを再読み込みするか、iPhoneではCPU互換モデルへ切り替えてください。";
+  if (/fetch|network|failed to load|ERR_|モデル取得/i.test(message)) return "モデルを取得できませんでした。通信状態と空き容量を確認してから再試行してください。";
   return message.slice(0, 260);
 }
 function formatBytes(n) { return n >= 1024**3 ? (n/1024**3).toFixed(2)+" GB" : (n/1024**2).toFixed(0)+" MB"; }
@@ -357,8 +370,8 @@ function resetCanvas() {
   selectedConcepts = [];
   renderSelected();
   updatePromptState();
-  if (isIOSBrowser()) setEngine("iPhone · オフラインAI対応", "NanoDiffuser · 約475 MB");
-  else setEngine(modelLoaded ? "オンデバイスAI · 準備完了" : "オンデバイスAI · 初回モデル準備が必要", modelLoaded ? "" : "約2.25 GB");
+  if (engineMode === "nano") setEngine("iPhone · CPU互換モード", "NanoDiffuser · 約475 MB");
+  else setEngine(modelLoaded ? "オンデバイスAI · 準備完了" : (isIOSBrowser() ? "iPhone · WebGPU対応モデル" : "MiniT2I WebGPU · 初回モデル準備が必要"), modelLoaded ? "" : "約314 MB");
   showView("createView");
 }
 $("doneButton").addEventListener("click", async () => {
@@ -479,12 +492,12 @@ function requestAutoGeneration() {
   if (generating) { autoGenerationQueued = true; return; }
   autoGenerationTimer = setTimeout(() => {
     autoGenerationTimer = null;
-    createImage();
+    createImage().catch(error => reportRuntimeError(error, "auto-generation"));
   }, 320);
 }
 function updatePromptState() {
   const hasContent=$("prompt").value.trim().length>0||selectedConcepts.length>0;
-  $("sendButton").disabled=!hasContent||generating;
+  $("sendButton").disabled=!hasContent||generating||modelLoading;
   $("prompt").style.height="auto";
   $("prompt").style.height=Math.min($("prompt").scrollHeight,96)+"px";
 }
@@ -498,7 +511,7 @@ function buildModelPrompt() {
 async function detectGpu() {
   if (!navigator.gpu) return {ok:false,reason:"このSafariではWebGPUが利用できません。"};
   try {
-    const adapter=await navigator.gpu.requestAdapter({powerPreference:"high-performance"});
+    const adapter=await navigator.gpu.requestAdapter({powerPreference:isIOSBrowser()?"low-power":"high-performance"});
     if (!adapter) return {ok:false,reason:"利用できるGPUアダプターが見つかりません。"};
     return {ok:true,features:[...adapter.features],shaderF16:adapter.features.has("shader-f16")};
   } catch(e) { return {ok:false,reason:e?.message||"WebGPUを初期化できません。"}; }
@@ -510,7 +523,6 @@ async function getStorage() {
   } catch { return null; }
 }
 function getMiniT2IClient() {
-  if (isIOSBrowser()) throw new Error("iPhoneではNanoDiffuser CPUモデルを使用します。");
   if (miniClient) return miniClient;
   if (!miniClientPromise) {
     miniClientPromise = import("./minit2i-client.js").then(module => {
@@ -544,6 +556,18 @@ function getNanoClient() {
   return nanoClientPromise;
 }
 
+async function prepareMiniT2I() {
+  const engine = await getMiniT2IClient();
+  await engine.prepare((progress, label) => {
+    setProgress(label || "軽量WebGPUモデルを準備中…", progress);
+    if (typeof progress === "number") safeText($("engineSize"), Math.round(progress) + "%");
+  });
+  modelLoaded = true;
+  setEngine(isIOSBrowser() ? "iPhone · WebGPU軽量モデル · 準備完了" : "MiniT2I WebGPU · 準備完了", "約314 MB · 512×512");
+  hideProgress();
+  return true;
+}
+
 async function prepareNanoDiffuser() {
   const engine = await getNanoClient();
   await engine.prepare((progress, label) => {
@@ -558,39 +582,51 @@ async function prepareNanoDiffuser() {
 
 async function clearInterruptedModelCaches() {
   if (!("caches" in window)) return;
-  for (const name of ["web-txt2img-v1", "transformers-cache", "playground-nanodiffuser-int8-v1"]) {
+  for (const name of ["web-txt2img-v1", "transformers-cache", "playground-nanodiffuser-int8-v1", "playground-minit2i-webgpu-v1"]) {
     try { await caches.delete(name); } catch {}
   }
+}
+
+async function switchToNanoFallback() {
+  closeModal();
+  try {
+    const engine = await getMiniT2IClient();
+    await engine.release?.();
+  } catch {}
+  engineMode = "nano";
+  modelLoaded = false;
+  setEngine("iPhone · CPU互換モード", "NanoDiffuser · 約475 MB");
+  const ok = await loadModel();
+  if (ok) await runGeneration();
 }
 
 async function loadModel() {
   if (modelLoaded) return true;
   if (modelLoading) return false;
+  if (engineMode === "checking") {
+    const gpu = await detectGpu();
+    engineMode = gpu.ok && gpu.shaderF16 ? "mini" : (isIOSBrowser() ? "nano" : "unsupported");
+  }
+  if (engineMode === "unsupported") return false;
   modelLoading = true;
   $("sendButton").disabled = true;
-  setEngine("モデルを準備しています…", "初回のみ · 約314 MB");
+  const useNano = engineMode === "nano";
+  setEngine("モデルを準備しています…", useNano ? "初回のみ · 約475 MB" : "初回のみ · 約314 MB");
   setProgress("端末内AIモデルを確認中…", 0);
   try {
-    if (isIOSBrowser()) {
-      await prepareNanoDiffuser();
-      return true;
-    }
-    const engine = await getMiniT2IClient();
-    await engine.prepare((progress, label) => {
-      setProgress(label || "MiniT2Iモデルを準備中…", progress);
-      if (typeof progress === "number") safeText($("engineSize"), Math.round(progress) + "%");
-    });
-    modelLoaded = true;
-    setEngine("MiniT2I WebGPU · 準備完了", "約314 MB · 512×512");
-    hideProgress();
+    if (useNano) await prepareNanoDiffuser();
+    else await prepareMiniT2I();
     return true;
   } catch (error) {
     hideProgress();
+    modelLoaded = false;
     setEngine("モデルを準備できませんでした", "再試行できます");
-    openModal({eyebrow:"モデルの準備",title:"モデルを読み込めませんでした",content:friendlyError(error),actions:[
+    const actions = [
       {label:"閉じる",kind:"secondary",onClick:closeModal},
       {label:"もう一度試す",kind:"primary",onClick:async()=>{closeModal();const ok=await loadModel();if(ok)await runGeneration();}}
-    ]});
+    ];
+    if (isIOSBrowser() && engineMode === "mini") actions.splice(1,0,{label:"CPU互換モデルへ切替",kind:"secondary",onClick:switchToNanoFallback});
+    openModal({eyebrow:"モデルの準備",title:"モデルを読み込めませんでした",content:friendlyError(error),actions});
     return false;
   } finally {
     modelLoading = false;
@@ -598,58 +634,60 @@ async function loadModel() {
   }
 }
 async function ensureModel() {
-  if (isIOSBrowser()) {
-    const free = await getStorage();
-    if (free != null && free < 650 * 1024 * 1024) {
-      openModal({eyebrow:"ストレージの確認",title:"保存容量が不足しています",content:"iPhone内にモデル保存用として少なくとも約650MBの空き容量が必要です。不要なデータを整理してから再試行してください。",actions:[{label:"閉じる",kind:"primary",onClick:closeModal}]});
-      return false;
+  if (engineMode === "checking") {
+    const gpu = await detectGpu();
+    engineMode = gpu.ok && gpu.shaderF16 ? "mini" : (isIOSBrowser() ? "nano" : "unsupported");
+  }
+  if (engineMode === "unsupported") {
+    openModal({eyebrow:"デバイスの確認",title:"この端末では生成できません",content:"この端末ではWebGPUとFP16シェーダーを利用できません。iPhone / iPadではCPU互換モデルを選択できます。",actions:[{label:"閉じる",kind:"primary",onClick:closeModal}]});
+    return false;
+  }
+  const useNano = engineMode === "nano";
+  if (!useNano) {
+    const gpu = await detectGpu();
+    if (!gpu.ok || !gpu.shaderF16) {
+      if (isIOSBrowser()) {
+        engineMode = "nano";
+        return ensureModel();
+      }
+      engineMode = "unsupported";
+      return ensureModel();
     }
-    if (navigator.storage?.persist) { try { await navigator.storage.persist(); } catch {} }
-    const content = document.createDocumentFragment();
-    const description = document.createElement("p");
-    description.textContent = "初回のみ、NanoDiffuserの8-bitモデル（約475MB）をこのiPhoneにダウンロードします。ダウンロード後の画像生成はWebAssemblyのCPU実行で端末内処理します。生成データやプロンプトは外部へ送信しません。";
-    const note = document.createElement("div");
-    note.className = "warning-note";
-    note.textContent = "初回ダウンロードには通信が必要です。モデル取得後は機内モードでも生成できます。CPU方式のため生成に時間がかかる場合があり、iPhone 12 mini実機での速度・安定性はまだ検証中です。";
-    const link = document.createElement("p");
-    const anchor = document.createElement("a");
-    anchor.href = "https://huggingface.co/cfahlgren1/MiniT2I-B-16-MF-compact-webgpu-int8";
-    anchor.target = "_blank";
-    anchor.rel = "noopener noreferrer";
-    anchor.textContent = "モデル・ライセンスを確認";
-    link.append(anchor);
-    content.append(description, note, link);
-    openModal({eyebrow:"初回セットアップ · 約475 MB",title:"オフライン生成モデルを準備しますか？",content,actions:[
-      {label:"あとで",kind:"secondary",onClick:closeModal},
-      {label:"確認してダウンロード",kind:"primary",onClick:async()=>{closeModal();const ok=await loadModel();if(ok)await runGeneration();}}
-    ]});
-    return false;
-  }
-  const gpu = await detectGpu();
-  if (!gpu.ok) {
-    openModal({eyebrow:"デバイスの確認",title:"この端末では生成できません",content:gpu.reason+" WebGPU対応のChromeまたはEdgeで開いてください。",actions:[{label:"閉じる",kind:"primary",onClick:closeModal}]});
-    return false;
-  }
-  if (!gpu.shaderF16) {
-    openModal({eyebrow:"GPUの確認",title:"FP16 GPUに対応していません",content:"このMiniT2IモデルにはFP16シェーダー対応GPUが必要です。",actions:[{label:"閉じる",kind:"primary",onClick:closeModal}]});
-    return false;
   }
   const free = await getStorage();
-  if (free != null && free < 400 * 1024 * 1024) {
-    openModal({eyebrow:"ストレージの確認",title:"保存容量が不足しています",content:"MiniT2Iモデルの保存には約400MB以上の空き容量が必要です。",actions:[{label:"閉じる",kind:"primary",onClick:closeModal}]});
+  const requiredFree = useNano ? 650 * 1024 * 1024 : 400 * 1024 * 1024;
+  if (free != null && free < requiredFree) {
+    openModal({eyebrow:"ストレージの確認",title:"保存容量が不足しています",content:"このモデルを保存するには、あと約" + Math.ceil((requiredFree-free)/1024/1024) + "MB以上の空き容量が必要です。不要なデータを整理してから再試行してください。",actions:[{label:"閉じる",kind:"primary",onClick:closeModal}]});
     return false;
   }
   if (navigator.storage?.persist) { try { await navigator.storage.persist(); } catch {} }
   const content = document.createDocumentFragment();
   const p = document.createElement("p");
-  p.textContent = "初回のみ、MiniT2I INT8モデル（約314MB）をこの端末にダウンロードします。テキスト解析と4ステップ生成を1つのモデルに統合し、WebGPUで512×512画像を端末内生成します。";
   const note = document.createElement("div");
   note.className = "warning-note";
-  note.textContent = "初回取得後はCache APIに保存し、オフライン生成できます。WebGPUとFP16シェーダーに対応するPC・Android端末向けです。iPhoneは別のCPUモデルを使用します。";
-  content.append(p, note);
-  openModal({eyebrow:"初回セットアップ · 約314 MB",title:"MiniT2Iモデルを準備しますか？",content,actions:[
+  const link = document.createElement("p");
+  const anchor = document.createElement("a");
+  anchor.href = useNano
+    ? "https://huggingface.co/utkucoban/NanoDiffuser-iOS"
+    : "https://huggingface.co/cfahlgren1/MiniT2I-B-16-MF-compact-webgpu-int8";
+  anchor.target = "_blank";
+  anchor.rel = "noopener noreferrer";
+  anchor.textContent = "モデル・ライセンスを確認";
+  link.append(anchor);
+  if (useNano) {
+    p.textContent = "WebGPUが利用できない場合の互換モードです。NanoDiffuser INT8（約475MB）をこの端末に保存し、WebAssembly CPUで512×512画像を生成します。";
+    note.textContent = "CPU方式のため生成に時間がかかる場合があります。初回取得後はオフラインで利用できます。";
+  } else {
+    p.textContent = "MiniT2I INT8（約314MB）をこの端末に保存します。SafariでもWebGPUとFP16シェーダーが利用できる場合は、4ステップ・512×512の画像を端末内で生成します。";
+    note.textContent = isIOSBrowser()
+      ? "iPhoneのGPUメモリには上限があります。GPU初期化に失敗した場合は、約475MBのCPU互換モデルへ切り替えられます。iPhone 12 miniでの実機速度・安定性はまだ確認できていません。"
+      : "初回取得後はCache APIに保存し、オフライン生成できます。WebGPU対応GPUが必要です。";
+  }
+  content.append(p, note, link);
+  const sizeLabel = useNano ? "約475 MB" : "約314 MB";
+  openModal({eyebrow:"初回セットアップ · " + sizeLabel,title:"オフライン生成モデルを準備しますか？",content,actions:[
     {label:"あとで",kind:"secondary",onClick:closeModal},
-    {label:"ダウンロード",kind:"primary",onClick:async()=>{closeModal();const ok=await loadModel();if(ok)await runGeneration();}}
+    {label:"確認してダウンロード",kind:"primary",onClick:async()=>{closeModal();const ok=await loadModel();if(ok)await runGeneration();}}
   ]});
   return false;
 }
@@ -670,18 +708,20 @@ async function runGeneration() {
   setProgress("画像を作成中…",null);
   try {
     let result;
-    if (isIOSBrowser()) {
+    if (engineMode === "nano") {
       const engine = await getNanoClient();
       const blob = await engine.generate(prompt, (progress, label) => {
-        setProgress(label || "画像を生成中…", progress);
+        setProgress(label || "CPU互換モデルで画像を生成中…", progress);
+      });
+      result = {ok:true, blob};
+    } else if (engineMode === "mini") {
+      const engine = await getMiniT2IClient();
+      const blob = await engine.generate(prompt, (progress, label) => {
+        setProgress(label || "MiniT2I WebGPUで画像を生成中…", progress);
       });
       result = {ok:true, blob};
     } else {
-      const engine = await getMiniT2IClient();
-      const blob = await engine.generate(prompt, (progress, label) => {
-        setProgress(label || "MiniT2Iで画像を生成中…", progress);
-      });
-      result = {ok:true, blob};
+      throw new Error("画像生成エンジンが利用できません。");
     }
     if (!result?.ok || !result.blob) throw new Error(result?.message || result?.reason || "Generation failed");
     currentBlob = result.blob;
@@ -705,7 +745,9 @@ async function runGeneration() {
     }
   } catch(error) {
     hideProgress();
-    openModal({eyebrow:"画像生成",title:"画像を作成できませんでした",content:friendlyError(error),actions:[{label:"閉じる",kind:"primary",onClick:closeModal}]});
+    const actions = [{label:"閉じる",kind:"primary",onClick:closeModal}];
+    if (isIOSBrowser() && engineMode === "mini") actions.unshift({label:"CPU互換モデルへ切替",kind:"secondary",onClick:switchToNanoFallback});
+    openModal({eyebrow:"画像生成",title:"画像を作成できませんでした",content:friendlyError(error),actions});
   } finally {
     generating=false;
     abortCurrent=null;
@@ -735,7 +777,7 @@ async function clearModel() {
     {label:"キャンセル",kind:"secondary",onClick:closeModal},
     {label:"削除",kind:"danger",onClick:async()=>{
       try {
-        if (isIOSBrowser()) {
+        if (engineMode === "nano") {
           const engine = await getNanoClient();
           await engine.clear();
         } else {
@@ -744,7 +786,7 @@ async function clearModel() {
         }
         await clearInterruptedModelCaches();
         modelLoaded = false;
-        setEngine(isIOSBrowser() ? "iPhone · オフラインAI対応" : "MiniT2I WebGPU · 初回モデル準備が必要", isIOSBrowser() ? "NanoDiffuser · 約475 MB" : "約314 MB · 512×512");
+        setEngine(engineMode === "nano" ? "iPhone · CPU互換モード" : "MiniT2I WebGPU · 初回モデル準備が必要", engineMode === "nano" ? "NanoDiffuser · 約475 MB" : "約314 MB · 512×512");
         closeModal();
       } catch(error) {
         closeModal();
@@ -775,12 +817,16 @@ async function init() {
       registration.update().catch(()=>{});
     } catch {}
   }
-  if (isIOSBrowser()) {
-    setEngine("iPhone · オフラインAI対応", "NanoDiffuser · 初回のみ約475 MB");
+  const gpu = await detectGpu();
+  if (gpu.ok && gpu.shaderF16) {
+    engineMode = "mini";
+    setEngine(isIOSBrowser() ? "iPhone · WebGPU軽量モデル対応" : "MiniT2I · WebGPU対応端末", "初回のみ約314 MB");
+  } else if (isIOSBrowser()) {
+    engineMode = "nano";
+    setEngine("iPhone · CPU互換モード", "NanoDiffuser · 初回のみ約475 MB");
   } else {
-    const gpu=await detectGpu();
-    if(!gpu.ok)setEngine("WebGPUを利用できません","この端末では生成できません");
-    else setEngine("MiniT2I · WebGPU対応端末","初回のみ約314 MB");
+    engineMode = "unsupported";
+    setEngine("WebGPUを利用できません", gpu.reason || "この端末では生成できません");
   }
 }
-init();
+init().catch(error => reportRuntimeError(error, "initialization"));

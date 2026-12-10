@@ -3,6 +3,7 @@ const MODEL_BASE="https://huggingface.co/cfahlgren1/MiniT2I-B-16-MF-compact-webg
 const CACHE_NAME="playground-minit2i-webgpu-v1";
 const FILES=[{name:"minit2i.onnx",bytes:2.34*1024*1024},{name:"minit2i.onnx.data",bytes:310*1024*1024},{name:"vocab.json",bytes:1.14*1024*1024}];
 const TOTAL_BYTES=314*1024*1024,SIZE=512,PIXELS=SIZE*SIZE,VALUES=PIXELS*3;
+const IS_APPLE_MOBILE=/iPhone|iPad|iPod/i.test(self.navigator.userAgent||"");
 ort.env.wasm.wasmPaths={wasm:new URL("../ort/ort-wasm-simd-threaded.jsep.wasm",import.meta.url).href,mjs:new URL("../ort/ort-wasm-simd-threaded.jsep.mjs",import.meta.url).href};
 let session=null,tokenizer=null,busy=false;
 function send(type,data={},transfer=[]){self.postMessage({type,...data},transfer);}
@@ -15,7 +16,10 @@ async function cacheFile(file,doneBytes){
   const response=await fetch(key,{mode:"cors",cache:"no-store"});
   if(!response.ok||!response.body)throw new Error("モデル取得に失敗しました ("+response.status+"): "+file.name);
   const expected=Number(response.headers.get("content-length"))||file.bytes,[storeStream,progressStream]=response.body.tee();
-  const put=cache.put(key,new Response(storeStream,{status:response.status,statusText:response.statusText,headers:response.headers})),reader=progressStream.getReader();
+  const put=cache.put(key,new Response(storeStream,{status:response.status,statusText:response.statusText,headers:response.headers}));
+  // Cache.put may reject before the progress reader completes. Attach a handler immediately.
+  put.catch(()=>{});
+  const reader=progressStream.getReader();
   let received=0;
   try{while(true){const {done,value}=await reader.read();if(done)break;received+=value.byteLength;progress(Math.min(98,(doneBytes+Math.min(received,expected))/TOTAL_BYTES*100),file.name+" を取得中…");}await put;}
   catch(error){try{await put;}catch{}await cache.delete(key);throw error;}
@@ -56,7 +60,7 @@ async function loadSession(){
 }
 async function ensureReady(){
   if(session&&tokenizer)return;if(!self.navigator.gpu)throw new Error("このブラウザーではWebGPUを利用できません。対応するChromeまたはEdgeで開いてください。");
-  const adapter=await self.navigator.gpu.requestAdapter({powerPreference:"high-performance"});if(!adapter)throw new Error("利用できるGPUアダプターが見つかりません。");
+  const adapter=await self.navigator.gpu.requestAdapter({powerPreference:IS_APPLE_MOBILE?"low-power":"high-performance"});if(!adapter)throw new Error("利用できるGPUアダプターが見つかりません。");
   if(!adapter.features.has("shader-f16"))throw new Error("このGPUはMiniT2Iに必要なFP16シェーダーに対応していません。");
   await ensureFiles();await loadSession();
 }
@@ -81,6 +85,7 @@ self.addEventListener("message",async e=>{
   try{
     if(type==="prepare"){await ensureReady();send("done",{id,ready:true});}
     else if(type==="generate"){const pixels=await generate(prompt);send("done",{id,pixels},[pixels]);}
+    else if(type==="release"){if(session){await session.release();session=null;}tokenizer=null;send("done",{id,released:true});}
     else if(type==="clear"){if(session){await session.release();session=null;}tokenizer=null;await caches.delete(CACHE_NAME);send("done",{id,cleared:true});}
   }catch(error){send("error",{id,message:error?.message||String(error)});}
 });

@@ -17,4 +17,5 @@ export async function generate(prompt,onProgress){
   const ctx=canvas.getContext("2d",{alpha:false});if(!ctx)throw new Error("画像の描画領域を作成できません。");const image=ctx.createImageData(512,512);image.data.set(pixels);ctx.putImageData(image,0,0);
   const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/png"));if(!blob)throw new Error("PNG画像を作成できませんでした。");return blob;
 }
+export async function release(){if(!worker)return true;await request("release");return true;}
 export async function clear(){if(!worker){await caches.delete("playground-minit2i-webgpu-v1");return true;}await request("clear");return true;}
