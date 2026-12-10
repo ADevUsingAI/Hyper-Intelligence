@@ -29,6 +29,8 @@ ort.env.wasm.wasmPaths = {
 
 let busy = false;
 let tokenizerData = null;
+let tokenizerRanks = null;
+const textEncoder = new TextEncoder();
 
 function send(type, data = {}, transfer = []) { self.postMessage({type, ...data}, transfer); }
 function progress(pct, label) { send("progress", {progress:Math.max(0,Math.min(100,pct)),label}); }
@@ -45,8 +47,11 @@ async function downloadFile(file, doneBytes, totalBytes) {
   const url = modelUrl(file);
   const existing = await cache.match(url);
   if (existing) {
-    const blob = await existing.blob();
-    if (file === "manifest.json" || blob.size > 0) return {blob,bytes:blob.size};
+    // Response.blob() materializes large model shards in JS memory. Read only
+    // the stored Content-Length metadata; ONNX Runtime consumes the cached
+    // response later, one graph at a time.
+    const bytes = Number(existing.headers.get("content-length")) || 0;
+    if (file === "manifest.json" || bytes > 0) return {bytes};
     await cache.delete(url);
   }
   const response = await fetch(url, {mode:"cors",cache:"no-store"});
@@ -67,9 +72,9 @@ async function downloadFile(file, doneBytes, totalBytes) {
   await putPromise;
   const stored = await cache.match(url);
   if (!stored) throw new Error("モデルを端末に保存できませんでした: " + file);
-  const blob = await stored.blob();
-  if (!blob.size) throw new Error("空のモデルファイルです: " + file);
-  return {blob,bytes:blob.size};
+  const bytes = Number(stored.headers.get("content-length")) || received;
+  if (bytes <= 0) throw new Error("空のモデルファイルです: " + file);
+  return {bytes};
 }
 async function ensureModel() {
   if (!("caches" in self)) throw new Error("このSafariではオフラインモデル保存を利用できません。");
@@ -130,14 +135,15 @@ const BYTE_ENCODER = makeByteEncoder();
 const CLIP_PATTERN = /<\|startoftext\|>|<\|endoftext\|>|'s|'t|'re|'ve|'m|'ll|'d|[\p{L}]+|[\p{N}]|[^\s\p{L}\p{N}]+/giu;
 function clipEncode(text, json) {
   const vocab = json.model.vocab;
-  const merges = json.model.merges;
-  const ranks = new Map(merges.map((merge,index)=>[Array.isArray(merge)?merge.join(" "):merge,index]));
+  const ranks = tokenizerRanks || (tokenizerRanks = new Map(
+    json.model.merges.map((merge,index)=>[Array.isArray(merge)?merge.join(" "):merge,index])
+  ));
   const bos = vocab["<|startoftext|>"] ?? 49406;
   const eos = vocab["<|endoftext|>"] ?? 49407;
   const result = [bos];
   const pieces = String(text).normalize("NFKC").toLowerCase().match(CLIP_PATTERN) || [];
   for (const piece of pieces) {
-    const encoded = Array.from(new TextEncoder().encode(piece),byte=>BYTE_ENCODER.get(byte)).join("");
+    const encoded = Array.from(textEncoder.encode(piece),byte=>BYTE_ENCODER.get(byte)).join("");
     let symbols = Array.from(encoded);
     if (symbols.length) symbols[symbols.length-1] += "</w>";
     while (symbols.length > 1) {
@@ -323,7 +329,7 @@ self.addEventListener("message",async event=>{
       send("done",{id,pixels},[pixels]);
     } catch(error){ send("error",{id,message:error?.message||String(error)}); }
   } else if(type==="clear"){
-    try { await caches.delete(CACHE_NAME);tokenizerData=null;send("done",{id,cleared:true}); }
+    try { await caches.delete(CACHE_NAME);tokenizerData=null;tokenizerRanks=null;send("done",{id,cleared:true}); }
     catch(error){ send("error",{id,message:error?.message||String(error)}); }
   }
 });
