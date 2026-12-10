@@ -19,5 +19,8 @@ check("Worker must offload inference from the UI thread",client.includes("new Wo
 check("WASM binary must be copied into the PWA",copyScript.includes("ort-wasm-simd-threaded.wasm"));
 check("WASM module loader must be copied with the matching binary",copyScript.includes("ort-wasm-simd-threaded.mjs"));
 check("WASM binary and module URLs must be explicit",worker.includes('wasm: new URL("../ort/ort-wasm-simd-threaded.wasm", import.meta.url).href') && worker.includes('mjs: new URL("../ort/ort-wasm-simd-threaded.mjs", import.meta.url).href'));
+check("Cached model shards must not be materialized as JS Blobs during size checks",worker.includes('const bytes = Number(existing.headers.get("content-length")) || 0;') && !worker.includes('const blob = await existing.blob();'));
+check("CLIP BPE merge ranks must be reused across prompts",worker.includes("let tokenizerRanks = null;") && worker.includes("tokenizerRanks || (tokenizerRanks = new Map("));
+check("TextEncoder must be reused",worker.includes("const textEncoder = new TextEncoder();") && worker.includes("textEncoder.encode(piece)"));
 if(failures.length){console.error("NanoDiffuser verification failed:\n - "+failures.join("\n - "));process.exitCode=1;}
 else console.log("NanoDiffuser PWA architecture verification passed.");
