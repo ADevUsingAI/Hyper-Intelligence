@@ -358,8 +358,7 @@ function resetCanvas() {
   selectedConcepts = [];
   renderSelected();
   updatePromptState();
-  if (isNativeShell()) setEngine("iPhone Core ML · モデル準備状態を確認", "SD-Turbo 6-bit");
-  else if (isIOSBrowser()) setEngine("iOS Safari · ネイティブ版が必要", "Core MLはPWAから直接実行できません");
+  if (isIOSBrowser()) setEngine("iPhone · オフラインAI対応", "NanoDiffuser · 約475 MB");
   else setEngine(modelLoaded ? "オンデバイスAI · 準備完了" : "オンデバイスAI · 初回モデル準備が必要", modelLoaded ? "" : "約2.25 GB");
   showView("createView");
 }
@@ -534,13 +533,13 @@ let nanoClientPromise = null;
 function getNanoClient() {
   if (nanoClient) return nanoClient;
   if (!nanoClientPromise) {
-    import("./nanodiffuser-client.js").then(module => {
+    nanoClientPromise = import("./nanodiffuser-client.js").then(module => {
       nanoClient = module;
+      return module;
     }).catch(error => {
       nanoClientPromise = null;
       throw error;
     });
-    nanoClientPromise = import("./nanodiffuser-client.js");
   }
   return nanoClientPromise;
 }
