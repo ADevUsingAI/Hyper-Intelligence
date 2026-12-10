@@ -7,7 +7,7 @@ const client = await readFile("src/nanodiffuser-client.js","utf8");
 const copyScript = await readFile("scripts/copy-ort-wasm.mjs","utf8");
 const failures = [];
 const check = (label,ok) => { if(!ok) failures.push(label); };
-check("ONNX Runtime Web must be pinned",pkg.dependencies?.["onnxruntime-web"]==="1.33.0");
+check("ONNX Runtime Web must be pinned",pkg.dependencies?.["onnxruntime-web"]==="1.31.1");
 check("iOS must use the NanoDiffuser PWA engine",main.includes("prepareNanoDiffuser") && main.includes("engine.generate(prompt"));
 check("Native WKWebView bridge must be absent from runtime",!main.includes("playgroundNative") && !main.includes("beginNativeGeneration"));
 check("Model must be pinned to a fixed revision",worker.includes("/resolve/857a783/int8/"));

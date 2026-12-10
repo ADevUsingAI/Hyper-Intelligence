@@ -561,10 +561,6 @@ async function clearInterruptedModelCaches() {
   }
 }
 
-function blockUnsafeIOSModelLoad() {
-  setEngine("iPhone · オフラインAI対応", "NanoDiffuser · 約475 MB");
-}
-
 async function loadModel() {
   if (modelLoaded) return true;
   if (modelLoading) return false;

@@ -226,6 +226,19 @@ async function openSession(graphName,dataName) {
   });
 }
 function getOutput(session,results) { return results[session.outputNames[0]]; }
+async function validateModelSessions() {
+  const models = [
+    ["text_encoder.onnx","text_encoder.onnx.data","テキストモデルを確認中…"],
+    ["unet.onnx","unet.onnx.data","画像生成モデルを確認中…"],
+    ["decoder.onnx","decoder.onnx.data","画像デコーダーを確認中…"]
+  ];
+  for (let i=0;i<models.length;i++) {
+    const [graph,data,label] = models[i];
+    progress(96 + i,label);
+    const session = await openSession(graph,data);
+    await session.release();
+  }
+}
 async function generate(prompt) {
   if (busy) throw new Error("すでに画像を生成しています。");
   busy = true;
@@ -263,8 +276,8 @@ async function generate(prompt) {
       if (noisePrediction.length !== latent.length) throw new Error("U-Netの出力サイズが想定と異なります。");
       denoised = new Float32Array(latent.length);
       for(let i=0;i<latent.length;i++){
-        const initial = latent[i]*SCHEDULER.initNoiseSigma;
-        denoised[i] = SCHEDULER.sampleCoefficient*initial + SCHEDULER.outputCoefficient*noisePrediction[i];
+        const initial = latent[i] * SCHEDULER.initNoiseSigma * SCHEDULER.modelInputScale;
+        denoised[i] = SCHEDULER.sampleCoefficient * initial + SCHEDULER.outputCoefficient * noisePrediction[i];
       }
     } finally { await unetSession.release(); }
     progress(65,"画像デコーダーを実行中…");
@@ -278,33 +291,31 @@ async function generate(prompt) {
       pixels = Float32Array.from(output.data,v=>output.type==="float16"?halfToFloat(v):Number(v));
     } finally { await decoderSession.release(); }
     if (pixels.length !== 3*512*512) throw new Error("デコーダーの出力サイズが想定と異なります。");
-    const canvas = new OffscreenCanvas(512,512);
-    const context = canvas.getContext("2d");
-    if (!context) throw new Error("画像の描画領域を作成できません。");
-    const image = context.createImageData(512,512);
+    const rgba = new Uint8ClampedArray(512*512*4);
     for(let i=0;i<512*512;i++){
-      image.data[i*4]=Math.max(0,Math.min(255,Math.round((pixels[i]-0+1)*127.5)));
-      image.data[i*4+1]=Math.max(0,Math.min(255,Math.round((pixels[512*512+i]+1)*127.5)));
-      image.data[i*4+2]=Math.max(0,Math.min(255,Math.round((pixels[2*512*512+i]+1)*127.5)));
-      image.data[i*4+3]=255;
+      rgba[i*4]=Math.max(0,Math.min(255,Math.round(pixels[i]*255)));
+      rgba[i*4+1]=Math.max(0,Math.min(255,Math.round(pixels[512*512+i]*255)));
+      rgba[i*4+2]=Math.max(0,Math.min(255,Math.round(pixels[2*512*512+i]*255)));
+      rgba[i*4+3]=255;
     }
-    context.putImageData(image,0,0);
-    const blob = await canvas.convertToBlob({type:"image/png"});
     progress(100,"画像生成が完了しました");
-    return blob;
+    return rgba.buffer;
   } finally { busy = false; }
 }
 self.addEventListener("message",async event=>{
   const {id,type,prompt} = event.data || {};
   if(type==="prepare"){
-    try { await ensureModel(); send("done",{id,ready:true}); }
+    try {
+      await ensureModel();
+      await validateModelSessions();
+      send("done",{id,ready:true});
+    }
     catch(error){ send("error",{id,message:error?.message||String(error)}); }
   } else if(type==="generate"){
     try {
       await ensureModel();
-      const blob = await generate(prompt);
-      const buffer = await blob.arrayBuffer();
-      send("done",{id,buffer},[buffer]);
+      const pixels = await generate(prompt);
+      send("done",{id,pixels},[pixels]);
     } catch(error){ send("error",{id,message:error?.message||String(error)}); }
   } else if(type==="clear"){
     try { await caches.delete(CACHE_NAME);tokenizerData=null;send("done",{id,cleared:true}); }

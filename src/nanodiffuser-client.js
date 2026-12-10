@@ -38,7 +38,19 @@ export async function prepare(onProgress) {
 }
 export async function generate(prompt,onProgress) {
   const result=await request("generate",{prompt},onProgress);
-  return new Blob([result.buffer],{type:"image/png"});
+  const pixels = new Uint8ClampedArray(result.pixels);
+  if (pixels.length !== 512*512*4) throw new Error("生成画像のデータサイズが不正です。");
+  const canvas = document.createElement("canvas");
+  canvas.width = 512;
+  canvas.height = 512;
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("画像の描画領域を作成できません。");
+  const image = context.createImageData(512,512);
+  image.data.set(pixels);
+  context.putImageData(image,0,0);
+  const blob = await new Promise(resolve=>canvas.toBlob(resolve,"image/png"));
+  if (!blob) throw new Error("PNG画像を作成できませんでした。");
+  return blob;
 }
 export async function clear() {
   await request("clear");
