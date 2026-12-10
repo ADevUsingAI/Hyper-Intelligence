@@ -22,8 +22,8 @@ ort.env.wasm.proxy = false;
 // Resolve both runtime assets explicitly from this worker's deployed URL.
  // This avoids the browser guessing a module URL from the main bundle path.
 ort.env.wasm.wasmPaths = {
-  wasm: new URL("../ort/ort-wasm-simd.wasm", import.meta.url).href,
-  mjs: new URL("../ort/ort-wasm-simd.mjs", import.meta.url).href
+  wasm: new URL("../ort/ort-wasm-simd-threaded.wasm", import.meta.url).href,
+  mjs: new URL("../ort/ort-wasm-simd-threaded.mjs", import.meta.url).href
 };
 
 let busy = false;
