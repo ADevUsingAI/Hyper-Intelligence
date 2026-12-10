@@ -1,13 +1,13 @@
 'use strict';
-const CACHE_NAME = "playground-shell-v3";
+const CACHE_NAME = "playground-shell-v4";
 const BASE = "/Image-Playground/";
 const SHELL = [
   BASE,
   BASE + "manifest.webmanifest",
-  BASE + "playground-icon-180.png",
-  BASE + "playground-icon-192.png",
-  BASE + "playground-icon-32.png",
-  BASE + "playground-icon-16.png"
+  BASE + "playground-icon-180.png?v=20261210b",
+  BASE + "playground-icon-192.png?v=20261210b",
+  BASE + "playground-icon-32.png?v=20261210b",
+  BASE + "playground-icon-16.png?v=20261210b"
 ];
 self.addEventListener("install", event => event.waitUntil((async () => {
   const cache = await caches.open(CACHE_NAME);
@@ -56,8 +56,8 @@ self.addEventListener("push", event => {
   try { if (event.data) payload = { ...payload, ...event.data.json() }; } catch {}
   event.waitUntil(self.registration.showNotification(payload.title, {
     body: payload.body,
-    icon: BASE + "playground-icon-192.png",
-    badge: BASE + "playground-icon-32.png",
+    icon: BASE + "playground-icon-192.png?v=20261210b",
+    badge: BASE + "playground-icon-32.png?v=20261210b",
     data: { url: payload.url || BASE },
     tag: "playground-push"
   }));
