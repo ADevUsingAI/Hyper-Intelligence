@@ -16,9 +16,10 @@ check("Model download must be stored in Cache API",worker.includes("caches.open(
 check("External ONNX weights must be passed explicitly",worker.includes("externalData:[{path:dataName,data:weightsBlob}]"));
 check("Model must be 512x512 and one-step",worker.includes("width !== 512") && worker.includes("sampleCoefficient"));
 check("Worker must offload inference from the UI thread",client.includes("new Worker(new URL(\"./nanodiffuser-worker.js\""));
-check("WASM binary must be copied into the PWA",copyScript.includes("ort-wasm-simd-threaded.wasm"));
-check("WASM module loader must be copied with the matching binary",copyScript.includes("ort-wasm-simd-threaded.mjs"));
-check("WASM binary and module URLs must be explicit",worker.includes('wasm: new URL("../ort/ort-wasm-simd-threaded.wasm", import.meta.url).href') && worker.includes('mjs: new URL("../ort/ort-wasm-simd-threaded.mjs", import.meta.url).href'));
+check("iOS must use the non-threaded SIMD WASM binary",copyScript.includes("ort-wasm-simd.wasm") && !copyScript.includes("threaded"));
+check("iOS must use the non-threaded SIMD WASM loader",copyScript.includes("ort-wasm-simd.mjs") && !copyScript.includes("threaded"));
+
+check("WASM binary and module URLs must be explicit",worker.includes('wasm: new URL("../ort/ort-wasm-simd.wasm", import.meta.url).href') && worker.includes('mjs: new URL("../ort/ort-wasm-simd.mjs", import.meta.url).href'));
 check("Cached model shards must not be materialized as JS Blobs during size checks",worker.includes('const bytes = Number(existing.headers.get("content-length")) || 0;') && !worker.includes('const blob = await existing.blob();'));
 check("CLIP BPE merge ranks must be reused across prompts",worker.includes("let tokenizerRanks = null;") && worker.includes("tokenizerRanks || (tokenizerRanks = new Map("));
 check("TextEncoder must be reused",worker.includes("const textEncoder = new TextEncoder();") && worker.includes("textEncoder.encode(piece)"));
