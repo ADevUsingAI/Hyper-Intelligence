@@ -186,3 +186,37 @@ button:focus-visible,textarea:focus-visible{outline:2px solid #fff;outline-offse
  .composer-tool{width:38px;height:38px}
  .prompt-box{gap:7px;padding-left:10px}
 }
+
+
+/* Layout corrections: hidden canvas placeholder must not participate in flex centering. */
+.empty-center[hidden]{display:none!important}
+.image-wrap{flex:none;align-self:center}
+.canvas-stage>.image-wrap:not([hidden]){position:relative;margin:auto}
+.canvas-stage{min-width:0}
+.prompt-box{min-height:50px;height:50px;align-items:center}
+.prompt-box textarea{
+  display:block;
+  height:24px;
+  min-height:24px;
+  max-height:24px;
+  padding:1px 0 0;
+  margin:0;
+  line-height:22px;
+  align-self:center;
+  overflow:hidden;
+  -webkit-appearance:none;
+  appearance:none;
+}
+.prompt-box textarea::placeholder{line-height:22px;opacity:1}
+@media(max-height:760px){
+  .canvas-area{min-height:150px}
+  .canvas-stage{min-height:150px}
+  .image-wrap{width:min(58vw,250px);height:min(58vw,250px)}
+  .concept-area{padding-bottom:4px}
+  .suggestion-rail{gap:10px;padding-top:3px}
+}
+@media(max-width:390px){
+  .prompt-box{height:49px;min-height:49px}
+  .prompt-box textarea{height:23px;min-height:23px;max-height:23px;line-height:21px}
+  .image-wrap{width:min(65vw,270px);height:min(65vw,270px)}
+}
