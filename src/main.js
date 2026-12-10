@@ -43,6 +43,8 @@ let clientPromise = null;
 let modelLoaded = false;
 let modelLoading = false;
 let generating = false;
+let autoGenerationTimer = null;
+let autoGenerationQueued = false;
 let abortCurrent = null;
 let currentBlob = null;
 let currentUrl = null;
@@ -397,7 +399,7 @@ function renderStyleOptions() {
     const label = document.createElement("span"); label.textContent = style.name;
     if (style.id===selectedStyle.id) { const check=document.createElement("span"); check.className="style-check"; check.textContent="✓"; button.append(icon,label,check); }
     else button.append(icon,label);
-    button.addEventListener("click",()=>{selectedStyle=style;renderStyleButton();renderStyleOptions();closeSheet();});
+    button.addEventListener("click",()=>{const changed=selectedStyle.id!==style.id;selectedStyle=style;renderStyleButton();renderStyleOptions();closeSheet();if(changed)requestAutoGeneration();});
     root.append(button);
   });
 }
@@ -432,6 +434,7 @@ function toggleConcept(concept) {
     selectedConcepts.push(concept);
   }
   renderSelected(); renderCategories(); renderAllConcepts(); updatePromptState();
+  if(index < 0) requestAutoGeneration();
 }
 function renderSelected() {
   const root=$("selectedConcepts");root.replaceChildren();
@@ -472,6 +475,14 @@ $("suggestionRail").addEventListener("touchend",e=>{const dx=e.changedTouches[0]
 $("showMore").addEventListener("click",()=>{renderAllConcepts();showSheet("conceptSheet");});
 $("prompt").addEventListener("input",updatePromptState);
 $("prompt").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();createImage();}});
+function requestAutoGeneration() {
+  if (autoGenerationTimer) clearTimeout(autoGenerationTimer);
+  if (generating) { autoGenerationQueued = true; return; }
+  autoGenerationTimer = setTimeout(() => {
+    autoGenerationTimer = null;
+    createImage();
+  }, 320);
+}
 function updatePromptState() {
   const hasContent=$("prompt").value.trim().length>0||selectedConcepts.length>0;
   $("sendButton").disabled=!hasContent||generating;
@@ -654,7 +665,7 @@ async function ensureModel() {
 }
 async function createImage() {
   if(generating)return;
-  if(!$("prompt").value.trim()&&!selectedConcepts.length)return;
+  if(!buildModelPrompt().trim())return;
   if(!modelLoaded){await ensureModel();return;}
   await runGeneration();
 }
@@ -711,6 +722,7 @@ async function runGeneration() {
     abortCurrent=null;
     $("doneButton").disabled=!currentBlob;
     updatePromptState();
+    if(autoGenerationQueued){autoGenerationQueued=false;requestAutoGeneration();}
   }
 }
 $("cancelButton").addEventListener("click",async()=>{if(abortCurrent){try{await abortCurrent();}catch{}}});
