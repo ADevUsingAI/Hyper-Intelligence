@@ -25,7 +25,7 @@ ort.env.wasm.wasmPaths = new URL("../ort/", import.meta.url).href;
 let busy = false;
 let tokenizerData = null;
 
-function send(type, data = {}) { self.postMessage({type, ...data}); }
+function send(type, data = {}, transfer = []) { self.postMessage({type, ...data}, transfer); }
 function progress(pct, label) { send("progress", {progress:Math.max(0,Math.min(100,pct)),label}); }
 function modelUrl(file) { return MODEL_REPO + file; }
 async function cachedFile(file) {
