@@ -7,7 +7,11 @@ const MODEL_ID = "janus-pro-1b";
 const MODEL_BYTES = 2305 * 1024 * 1024;
 const DB_NAME = "playground-local-library";
 const STORE = "images";
+const REFERENCE_STORE = "references";
 const MAX_CONCEPTS = 7;
+const MAX_PERSON_IMAGES = 3;
+const MAX_PHOTO_IMAGES = 6;
+const MAX_SOURCE_IMAGE_BYTES = 30 * 1024 * 1024;
 
 const STYLES = [
   { id:"animation", name:"アニメーション", css:"style-ball-animation", prompt:"beautiful high-end 3D animated film still, expressive character design, cinematic soft lighting, polished stylized rendering" },
@@ -50,6 +54,9 @@ let categoryIndex = 0;
 let suggestionExpanded = false;
 let notificationAllowed = false;
 let galleryUrls = [];
+let referenceImages = [];
+let referenceUrls = [];
+let pendingImportKind = "photo";
 
 function safeText(element, text) { element.textContent = String(text ?? ""); }
 function openModal({eyebrow="PLAYGROUND", title, content, actions=[]}) {
@@ -101,20 +108,21 @@ function formatBytes(n) { return n >= 1024**3 ? (n/1024**3).toFixed(2)+" GB" : (
 async function openDb() {
   if (!("indexedDB" in window)) return null;
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, 1);
+    const request = indexedDB.open(DB_NAME, 2);
     request.onupgradeneeded = () => {
       const database = request.result;
       if (!database.objectStoreNames.contains(STORE)) database.createObjectStore(STORE, { keyPath:"id" });
+      if (!database.objectStoreNames.contains(REFERENCE_STORE)) database.createObjectStore(REFERENCE_STORE, { keyPath:"id" });
     };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
   });
 }
-function dbCall(mode, action) {
+function dbCall(mode, action, storeName = STORE) {
   return new Promise((resolve,reject) => {
     if (!db) return reject(new Error("IndexedDB is unavailable"));
-    const tx = db.transaction(STORE, mode);
-    const request = action(tx.objectStore(STORE));
+    const tx = db.transaction(storeName, mode);
+    const request = action(tx.objectStore(storeName));
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
     tx.onabort = () => reject(tx.error || new Error("Database transaction aborted"));
@@ -130,6 +138,161 @@ async function persistImage(blob, prompt) {
   await dbCall("readwrite", store => store.put(record));
   return record;
 }
+
+async function normalizeImageFile(file) {
+  const sourceUrl = URL.createObjectURL(file);
+  try {
+    const image = new Image();
+    image.decoding = "async";
+    await new Promise((resolve, reject) => {
+      image.onload = resolve;
+      image.onerror = () => reject(new Error("Safariでこの写真形式を読み込めませんでした。JPEGまたはPNGで選び直してください。"));
+      image.src = sourceUrl;
+    });
+    const sourceWidth = image.naturalWidth;
+    const sourceHeight = image.naturalHeight;
+    if (!sourceWidth || !sourceHeight) throw new Error("画像のサイズを読み取れませんでした。");
+    if (sourceWidth * sourceHeight > 60000000) throw new Error("この写真は解像度が大きすぎます。別の写真を選んでください。");
+    const scale = Math.min(1, 1440 / Math.max(sourceWidth, sourceHeight));
+    const width = Math.max(1, Math.round(sourceWidth * scale));
+    const height = Math.max(1, Math.round(sourceHeight * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext("2d", { alpha: false });
+    if (!context) throw new Error("写真の変換領域を作成できませんでした。");
+    context.fillStyle = "#ffffff";
+    context.fillRect(0, 0, width, height);
+    context.drawImage(image, 0, 0, width, height);
+    const result = await new Promise(resolve => canvas.toBlob(resolve, "image/jpeg", 0.9));
+    canvas.width = 0;
+    canvas.height = 0;
+    if (!result) throw new Error("写真を保存用の形式に変換できませんでした。");
+    return result;
+  } finally {
+    URL.revokeObjectURL(sourceUrl);
+  }
+}
+
+function revokeReferenceUrls() {
+  referenceUrls.forEach(url => URL.revokeObjectURL(url));
+  referenceUrls = [];
+}
+
+function renderReferenceStrip() {
+  const strip = $("referenceStrip");
+  revokeReferenceUrls();
+  strip.replaceChildren();
+  strip.hidden = referenceImages.length === 0;
+  referenceImages.forEach(reference => {
+    const item = document.createElement("div");
+    item.className = "reference-item";
+    const image = document.createElement("img");
+    const url = URL.createObjectURL(reference.blob);
+    referenceUrls.push(url);
+    image.src = url;
+    image.alt = reference.kind === "person" ? "読み込んだ人物写真" : "読み込んだ写真";
+    image.loading = "lazy";
+    const label = document.createElement("span");
+    label.className = "reference-label";
+    label.textContent = reference.kind === "person" ? "人物" : "写真";
+    const remove = document.createElement("button");
+    remove.className = "reference-remove";
+    remove.type = "button";
+    remove.textContent = "×";
+    remove.setAttribute("aria-label", "画像を削除");
+    remove.addEventListener("click", () => removeReferenceImage(reference.id));
+    item.append(image, label, remove);
+    strip.append(item);
+  });
+}
+
+async function loadReferenceImages() {
+  if (!db) return;
+  try {
+    referenceImages = await dbCall("readonly", store => store.getAll(), REFERENCE_STORE);
+    referenceImages.sort((a, b) => a.createdAt - b.createdAt);
+    renderReferenceStrip();
+  } catch {
+    referenceImages = [];
+    renderReferenceStrip();
+  }
+}
+
+async function removeReferenceImage(id) {
+  try {
+    if (db) await dbCall("readwrite", store => store.delete(id), REFERENCE_STORE);
+  } catch {}
+  referenceImages = referenceImages.filter(item => item.id !== id);
+  renderReferenceStrip();
+}
+
+async function importReferenceFiles(fileList, kind) {
+  const files = Array.from(fileList || []);
+  if (!files.length) return;
+  const limit = kind === "person" ? MAX_PERSON_IMAGES : MAX_PHOTO_IMAGES;
+  let imported = 0;
+  const failures = [];
+  for (const file of files) {
+    const used = referenceImages.filter(item => item.kind === kind).length;
+    if (used >= limit) {
+      failures.push(kind === "person" ? "人物画像は最大3枚までです。" : "写真は最大6枚までです。");
+      break;
+    }
+    const extensionLooksLikeImage = /\.(jpe?g|png|gif|webp|bmp|heic|heif|avif|tiff?)$/i.test(file.name || "");
+    if (!(file.type || "").startsWith("image/") && !extensionLooksLikeImage) {
+      failures.push((file.name || "ファイル") + "：画像ファイルではありません。");
+      continue;
+    }
+    if (!file.size || file.size > MAX_SOURCE_IMAGE_BYTES) {
+      failures.push((file.name || "写真") + "：30MB以下の画像を選んでください。");
+      continue;
+    }
+    try {
+      const blob = await normalizeImageFile(file);
+      const record = { id:crypto.randomUUID(), blob, name:file.name || "写真", kind, createdAt:Date.now() };
+      if (db) await dbCall("readwrite", store => store.put(record), REFERENCE_STORE);
+      referenceImages.push(record);
+      imported += 1;
+    } catch (error) {
+      failures.push((file.name || "写真") + "：" + (error?.message || "読み込みに失敗しました。"));
+    }
+  }
+  renderReferenceStrip();
+  if (imported > 0) {
+    const content = document.createDocumentFragment();
+    const message = document.createElement("p");
+    message.textContent = imported + "枚の" + (kind === "person" ? "人物画像" : "写真") + "をPlaygroundに読み込みました。";
+    const note = document.createElement("div");
+    note.className = "warning-note";
+    note.textContent = "読み込んだ画像はキャンバスに表示し、この端末に保存します。ただし現在のローカル生成エンジンはテキスト入力専用のため、写真や人物の特徴を生成結果に反映する機能はまだありません。";
+    content.append(message, note);
+    if (failures.length) {
+      const details = document.createElement("p");
+      details.textContent = failures.join("\n");
+      content.append(details);
+    }
+    openModal({ eyebrow:"写真の読み込み", title:"読み込み完了", content, actions:[{label:"OK",kind:"primary",onClick:closeModal}] });
+  } else {
+    openModal({ eyebrow:"写真の読み込み", title:"画像を読み込めませんでした", content:failures.join("\n") || "選択した画像を読み込めませんでした。", actions:[{label:"OK",kind:"primary",onClick:closeModal}] });
+  }
+}
+
+function openImagePicker(kind) {
+  pendingImportKind = kind;
+  const input = $("photoInput");
+  input.value = "";
+  input.multiple = true;
+  input.click();
+}
+
+$("photoInput").addEventListener("change", async event => {
+  const files = Array.from(event.target.files || []);
+  const kind = pendingImportKind;
+  event.target.value = "";
+  if (files.length) await importReferenceFiles(files, kind);
+});
+
 function revokeGalleryUrls() {
   galleryUrls.forEach(url => URL.revokeObjectURL(url));
   galleryUrls = [];
@@ -339,7 +502,36 @@ async function getClient() {
   if (!client) client=Txt2ImgWorkerClient.createDefault();
   return client;
 }
+
+function isIOSBrowser() {
+  const ua = navigator.userAgent || "";
+  const touchMac = navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1;
+  return /iPhone|iPad|iPod/i.test(ua) || touchMac;
+}
+
+async function clearInterruptedModelCaches() {
+  if (!("caches" in window)) return;
+  for (const name of ["web-txt2img-v1", "transformers-cache"]) {
+    try { await caches.delete(name); } catch {}
+  }
+}
+
+function blockUnsafeIOSModelLoad() {
+  setEngine("iPhoneでのモデル読み込みを停止", "クラッシュ防止 · 約2.25 GBモデル");
+  openModal({
+    eyebrow:"iPhoneのメモリ保護",
+    title:"このiPhoneではモデルをダウンロードしません",
+    content:"現在のJanus-Pro-1Bは約2.25GBのモデルです。Safariはモデル本体に加えてGPU・WASM用のメモリも必要とするため、この端末ではダウンロード中または読み込み中にSafariが終了する可能性があります。クラッシュを繰り返さないよう、iPhoneではモデル取得を開始しない設定にしました。高品質の完全オンデバイス生成を安定して動かせる、より小さく十分な品質のモデルはまだ確認できていません。",
+    actions:[{label:"閉じる",kind:"primary",onClick:closeModal}]
+  });
+}
+
 async function loadModel() {
+  if (isIOSBrowser()) {
+    await clearInterruptedModelCaches();
+    blockUnsafeIOSModelLoad();
+    return false;
+  }
   if (modelLoaded) return true;
   if (modelLoading) return false;
   modelLoading=true;
@@ -375,6 +567,11 @@ async function loadModel() {
   }
 }
 async function ensureModel() {
+  if (isIOSBrowser()) {
+    await clearInterruptedModelCaches();
+    blockUnsafeIOSModelLoad();
+    return false;
+  }
   const gpu=await detectGpu();
   if (!gpu.ok) {
     openModal({eyebrow:"デバイスの確認",title:"この端末では生成できません",content:gpu.reason+" WebGPUに対応したSafariで開いてください。",actions:[{label:"閉じる",kind:"primary",onClick:closeModal}]});
@@ -466,13 +663,27 @@ async function enableNotifications() {
 }
 async function clearModel() {
   closeModal();
-  openModal({title:"モデルデータを削除しますか？",content:"キャッシュを削除すると、次回利用時に約2.25 GBを再ダウンロードする必要があります。",actions:[
+  openModal({title:"モデルデータを削除しますか？",content:"この端末に保存された画像生成モデルのキャッシュを削除します。次回のモデル取得時には再ダウンロードが必要です。",actions:[
     {label:"キャンセル",kind:"secondary",onClick:closeModal},
-    {label:"削除",kind:"danger",onClick:async()=>{try{const c=await getClient();try{await c.unload();}catch{}await c.purge(MODEL_ID);modelLoaded=false;setEngine("オンデバイスAI · 初回モデル準備が必要","約2.25 GB");closeModal();}catch(e){closeModal();openModal({title:"削除できませんでした",content:friendlyError(e),actions:[{label:"OK",kind:"primary",onClick:closeModal}]});}}}
+    {label:"削除",kind:"danger",onClick:async()=>{
+      try {
+        if (client) {
+          try { await client.unload(); } catch {}
+          try { await client.purgeAll(); } catch {}
+        }
+        await clearInterruptedModelCaches();
+        modelLoaded=false;
+        setEngine(isIOSBrowser() ? "iPhoneではモデル読み込みを停止" : "オンデバイスAI · 初回モデル準備が必要", isIOSBrowser() ? "クラッシュ防止のため停止中" : "約2.25 GB");
+        closeModal();
+      } catch(error) {
+        closeModal();
+        openModal({title:"削除できませんでした",content:friendlyError(error),actions:[{label:"OK",kind:"primary",onClick:closeModal}]});
+      }
+    }}
   ]});
 }
-$("personButton").addEventListener("click",()=>openModal({title:"人物を追加",content:"このオンデバイスモデルは現在、人物写真を参照した画像生成に対応していません。写真をサーバーへ送ることはありません。",actions:[{label:"OK",kind:"primary",onClick:closeModal}]}));
-$("photoButton").addEventListener("click",()=>openModal({title:"写真を追加",content:"現在のモデルはテキストからの画像生成専用です。写真を使った画像変換はまだ利用できません。",actions:[{label:"OK",kind:"primary",onClick:closeModal}]}));
+$("personButton").addEventListener("click",()=>openImagePicker("person"));
+$("photoButton").addEventListener("click",()=>openImagePicker("photo"));
 $("likeButton").addEventListener("click",()=>{$("likeButton").classList.toggle("active");$("dislikeButton").classList.remove("active");});
 $("dislikeButton").addEventListener("click",()=>{$("dislikeButton").classList.toggle("active");$("likeButton").classList.remove("active");});
 
@@ -481,7 +692,11 @@ async function init() {
   renderCategories();
   renderSelected();
   updatePromptState();
-  try { db=await openDb(); await renderLibrary(); } catch { db=null; }
+  try {
+    db=await openDb();
+    await renderLibrary();
+    await loadReferenceImages();
+  } catch { db=null; }
   notificationAllowed = "Notification" in window && Notification.permission === "granted";
   if("serviceWorker" in navigator && location.protocol==="https:") {
     try {
@@ -489,8 +704,13 @@ async function init() {
       registration.update().catch(()=>{});
     } catch {}
   }
-  const gpu=await detectGpu();
-  if(!gpu.ok)setEngine("WebGPUを利用できません","この端末では生成できません");
-  else setEngine("オンデバイスAI · 初回モデル準備が必要","約2.25 GB");
+  if (isIOSBrowser()) {
+    await clearInterruptedModelCaches();
+    setEngine("iPhoneでのモデル読み込みを停止","クラッシュ防止 · 約2.25 GBモデル");
+  } else {
+    const gpu=await detectGpu();
+    if(!gpu.ok)setEngine("WebGPUを利用できません","この端末では生成できません");
+    else setEngine("オンデバイスAI · 初回モデル準備が必要","約2.25 GB");
+  }
 }
 init();
