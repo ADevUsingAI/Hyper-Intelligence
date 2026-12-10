@@ -124,16 +124,24 @@ final class ModelStore {
             if let expectedSize = file.size {
                 let actualSize = ((try? fm.attributesOfItem(atPath: temporaryURL.path)[.size]) as? NSNumber)?.int64Value
                 guard actualSize == expectedSize else {
+                    try? fm.removeItem(at: temporaryURL)
                     throw ModelStoreError.incompleteModel(relativePath)
                 }
             }
 
-            let checksumKey = "compiled/" + relativePath
-            guard let expectedHash = checksums[checksumKey] else {
+            let checksumCandidates = [
+                "compiled/" + relativePath,
+                relativePath,
+                "./compiled/" + relativePath,
+                "./" + relativePath
+            ]
+            guard let expectedHash = checksumCandidates.compactMap({ checksums[$0] }).first else {
+                try? fm.removeItem(at: temporaryURL)
                 throw ModelStoreError.checksumUnavailable(relativePath)
             }
             let actualHash = try sha256(of: temporaryURL)
             guard actualHash.caseInsensitiveCompare(expectedHash) == .orderedSame else {
+                try? fm.removeItem(at: temporaryURL)
                 throw ModelStoreError.checksumMismatch(relativePath)
             }
 

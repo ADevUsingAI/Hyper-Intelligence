@@ -76,3 +76,8 @@ open PlaygroundNative.xcodeproj
 ```
 
 Select an iPhone 12 mini or newer iPhone device, set your Apple development Team in Signing & Capabilities, and run. On first use, review the model licence and download the model over Wi-Fi. The model is kept in the app's Application Support directory; generation itself runs locally after installation.
+
+
+## Verified build status
+
+The current native project has been generated with XcodeGen, its Apple Stable Diffusion Swift package dependencies resolved, and a generic iOS Simulator build completed successfully in GitHub Actions. This confirms the Xcode project and Swift sources compile for the simulator target. It does not prove that the model downloads successfully or that generation completes on an iPhone 12 mini. A signed device build and physical-device performance/memory/thermal tests remain required.
