@@ -553,7 +553,7 @@ function getNanoClient() {
   return nanoClientPromise;
 }
 
-async function prepareNanoDiffuser() {
+async async function prepareNanoDiffuser() {
   const engine = await getNanoClient();
   await engine.prepare((progress, label) => {
     setProgress(label || "iPhone用AIモデルを準備中…", progress);
