@@ -34,6 +34,8 @@ for (const [name, expected] of [["favicon-16x16.png",16],["favicon-32x32.png",32
 }
 const wasm = await readFile(join(DIST,"ort","ort-wasm-simd-threaded.wasm"));
 assert(wasm.length > 1000000, "ONNX Runtime WASM binary is missing or unexpectedly small");
+const wasmModule = await readFile(join(DIST,"ort","ort-wasm-simd-threaded.mjs"), "utf8");
+assert(wasmModule.length > 10000, "ONNX Runtime WASM module loader is missing or unexpectedly small");
 const ico = await readFile(join(DIST,"favicon.ico"));
 assert(ico.readUInt16LE(0) === 0 && ico.readUInt16LE(2) === 1 && ico.readUInt16LE(4) >= 2, "favicon.ico header is invalid");
 for (let i=0;i<ico.readUInt16LE(4);i++) {
