@@ -40,8 +40,6 @@ const CATEGORIES = [
 
 let client = null;
 let clientPromise = null;
-let nativeActiveRequestId = null;
-let nativeLastPrompt = "";
 let modelLoaded = false;
 let modelLoading = false;
 let generating = false;
@@ -565,36 +563,6 @@ async function clearInterruptedModelCaches() {
 
 function blockUnsafeIOSModelLoad() {
   setEngine("iPhone · オフラインAI対応", "NanoDiffuser · 約475 MB");
-}
-
-async function clearInterruptedModelCaches() {
-  if (!("caches" in window)) return;
-  for (const name of ["web-txt2img-v1", "transformers-cache"]) {
-    try { await caches.delete(name); } catch {}
-  }
-}
-
-function blockUnsafeIOSModelLoad() {
-  setEngine("iOS Safari · ネイティブ版が必要", "Core MLはPWAから直接実行できません");
-  const content = document.createDocumentFragment();
-  const explanation = document.createElement("p");
-  explanation.textContent = "SafariのPWAからApple Core MLを直接呼び出すことはできません。iPhoneでローカル生成するにはPlaygroundのネイティブiOSアプリが必要です。ネイティブ版にはiPhone向け6-bit SD-Turboと安全判定モデルを組み込んでいます。Safari版では写真の読み込みと端末内ライブラリを利用できますが、画像生成は開始しません。";
-  const linkText = document.createElement("p");
-  const link = document.createElement("a");
-  link.href = "https://github.com/ADevUsingAI/Image-Playground/tree/main/ios";
-  link.target = "_blank";
-  link.rel = "noopener noreferrer";
-  link.textContent = "ネイティブiOS版のソースとビルド手順";
-  linkText.append(link);
-  const requirement = document.createElement("p");
-  requirement.textContent = "実機にインストールするには、macOS・Xcode・Appleの開発用署名設定が必要です。";
-  content.append(explanation, linkText, requirement);
-  openModal({
-    eyebrow:"iPhone向け生成エンジン",
-    title:"Safari版ではローカル生成できません",
-    content,
-    actions:[{label:"閉じる",kind:"primary",onClick:closeModal}]
-  });
 }
 
 async function loadModel() {
