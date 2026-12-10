@@ -267,7 +267,7 @@ function toggleConcept(concept) {
     }
     selectedConcepts.push(concept);
   }
-  renderSelected(); renderCategories(); renderAllConcepts();
+  renderSelected(); renderCategories(); renderAllConcepts(); updatePromptState();
 }
 function renderSelected() {
   const root=$("selectedConcepts");root.replaceChildren();
@@ -300,17 +300,17 @@ function renderAllConcepts() {
 }
 $("previousCategory").addEventListener("click",()=>{categoryIndex=(categoryIndex+CATEGORIES.length-1)%CATEGORIES.length;suggestionExpanded=false;renderCategories();});
 $("nextCategory").addEventListener("click",()=>{categoryIndex=(categoryIndex+1)%CATEGORIES.length;suggestionExpanded=false;renderCategories();});
-$("showMore").addEventListener("click",()=>{suggestionExpanded=!suggestionExpanded;renderCategories();});
-$("showMore").addEventListener("contextmenu",e=>e.preventDefault());
+
+
 $("suggestionRail").addEventListener("touchstart",e=>{window.__railX=e.touches[0].clientX;},{passive:true});
 $("suggestionRail").addEventListener("touchend",e=>{const dx=e.changedTouches[0].clientX-(window.__railX||0);if(Math.abs(dx)>65){categoryIndex=(categoryIndex+(dx<0?1:CATEGORIES.length-1))%CATEGORIES.length;suggestionExpanded=false;renderCategories();}},{passive:true});
-$("showMore").addEventListener("dblclick",()=>{renderAllConcepts();showSheet("conceptSheet");});
-$("showMore").addEventListener("click",()=>{ if(suggestionExpanded){renderAllConcepts();showSheet("conceptSheet");} });
+
+$("showMore").addEventListener("click",()=>{renderAllConcepts();showSheet("conceptSheet");});
 $("prompt").addEventListener("input",updatePromptState);
 $("prompt").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();createImage();}});
 function updatePromptState() {
-  const hasText=$("prompt").value.trim().length>0;
-  $("sendButton").disabled=!hasText||generating;
+  const hasContent=$("prompt").value.trim().length>0||selectedConcepts.length>0;
+  $("sendButton").disabled=!hasContent||generating;
   $("prompt").style.height="auto";
   $("prompt").style.height=Math.min($("prompt").scrollHeight,96)+"px";
 }
@@ -415,7 +415,7 @@ async function runGeneration() {
   setProgress("画像を作成中…",null);
   const c=await getClient();
   try {
-    const {promise,abort}=c.generate({prompt},{}, {busyPolicy:"reject"});
+    const {promise,abort}=c.generate({prompt},undefined,{busyPolicy:"reject"});
     abortCurrent=abort;
     const result=await promise;
     abortCurrent=null;
@@ -482,6 +482,7 @@ async function init() {
   renderSelected();
   updatePromptState();
   try { db=await openDb(); await renderLibrary(); } catch { db=null; }
+  notificationAllowed = "Notification" in window && Notification.permission === "granted";
   if("serviceWorker" in navigator && location.protocol==="https:") {
     try {
       const registration=await navigator.serviceWorker.register(BASE+"sw.js",{scope:BASE,updateViaCache:"none"});
