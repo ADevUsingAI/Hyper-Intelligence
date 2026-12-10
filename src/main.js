@@ -20,6 +20,7 @@ let selectedStyle = "dreamlike digital illustration, luminous colors, intricate 
 let lastPrompt = "";
 let notificationPermission = "default";
 let db = null;
+let galleryObjectUrls = [];
 
 function setStageState(text) { $("stageState").textContent = text; }
 function setEngine(label, detail) { $("engineLabel").textContent = label; $("engineDetail").textContent = detail; }
@@ -87,6 +88,8 @@ async function saveImage(blob, prompt) {
 }
 async function renderGallery() {
   const root = $("gallery");
+  galleryObjectUrls.forEach((url) => URL.revokeObjectURL(url));
+  galleryObjectUrls = [];
   root.replaceChildren();
   if (!db) { root.innerHTML = '<div class="gallery-empty"><span class="empty-mark">✧</span><span>Local image storage is unavailable.</span></div>'; return; }
   const records = await dbRequest("readonly", (store) => store.getAll());
@@ -104,6 +107,7 @@ async function renderGallery() {
     card.type = "button";
     const img = document.createElement("img");
     img.src = URL.createObjectURL(record.blob);
+    galleryObjectUrls.push(img.src);
     img.alt = record.prompt || "Saved creation";
     const caption = document.createElement("span");
     caption.textContent = record.prompt || "Untitled creation";
@@ -260,6 +264,7 @@ async function ensureModel() {
 async function loadModel() {
   if (modelLoading || modelLoaded) return modelLoaded;
   modelLoading = true;
+  $("cancelTask").hidden = true;
   $("generate").disabled = true;
   setStageState("PREPARING LOCAL AI");
   setEngine("Downloading local model…", "First-time setup · approx. 2.25 GB");
@@ -297,6 +302,7 @@ async function loadModel() {
     return false;
   } finally {
     modelLoading = false;
+    $("cancelTask").hidden = false;
     $("generate").disabled = !modelLoaded;
   }
 }
@@ -318,6 +324,7 @@ async function generateImage() {
   setStageState("CREATING ON DEVICE");
   const prompt = rawPrompt + ", " + selectedStyle;
   lastPrompt = prompt;
+  $("cancelTask").hidden = false;
   showProgress("Creating your image…", null, "生成中はPlaygroundを開いたままにしてください。");
   const start = performance.now();
   try {
@@ -339,7 +346,11 @@ async function generateImage() {
     $("stageCaption").hidden = true;
     $("resultTools").hidden = false;
     setStageState("CREATED · " + ((result.timeMs || performance.now() - start) / 1000).toFixed(1) + " SEC");
-    await saveImage(result.blob, rawPrompt);
+    try {
+      await saveImage(result.blob, rawPrompt);
+    } catch {
+      showProgress("Image created", 100, "画像は表示されましたが、この端末のライブラリには保存できませんでした。");
+    }
     hideProgress();
     setEngine("Local AI ready", "Generated entirely on this device");
     await notifyCompletion();
@@ -387,7 +398,7 @@ async function requestNotifications() {
     return;
   }
   if (Notification.permission === "granted") {
-    openModal({ title: "Notifications are on", content: "アプリを開いている間に生成が完了すると通知します。バックグラウンドでの生成継続や完了通知は保証できません。", actions: [{ label: "OK", kind: "primary", onClick: closeModal }] });
+    openModal({ title: "Completion alerts are on", content: "アプリを開いている間に生成が完了すると通知します。バックグラウンドでの生成継続や完了通知は保証できません。", actions: [{ label: "OK", kind: "primary", onClick: closeModal }] });
     return;
   }
   const permission = await Notification.requestPermission();
@@ -405,12 +416,11 @@ $("openSettings").addEventListener("click", async () => {
   note.textContent = "Janus-Pro-1Bは約2.25 GBです。iPhone 12 miniではメモリ不足になる可能性があり、Apple純正と同等の品質・速度は保証できません。";
   content.append(state, p, note);
   const actions = [
-    { label: "Enable completion notifications", kind: "secondary", onClick: requestNotifications },
+    { label: "Enable completion alerts", kind: "secondary", onClick: requestNotifications },
     { label: "Clear downloaded model", kind: "danger", onClick: async () => {
-      if (!client) { openModal({ title: "No model cache loaded", content: "このセッションではモデルを読み込んでいません。", actions: [{label:"OK",kind:"primary",onClick:closeModal}] }); return; }
       openModal({ title: "Delete local model data?", content: "保存済みのモデルキャッシュを削除します。次回利用時は再ダウンロードが必要です。", actions: [
         {label:"Cancel",kind:"secondary",onClick:closeModal},
-        {label:"Delete model",kind:"danger",onClick:async()=>{try{await client.unload();await client.purge(MODEL_ID);modelLoaded=false;setEngine("AI model not downloaded","First setup required · approx. 2.25 GB");$("generate").disabled=false;closeModal()}catch(e){closeModal();openModal({title:"Could not clear model",content:friendlyError(e),actions:[{label:"OK",kind:"primary",onClick:closeModal}]})}}}
+        {label:"Delete model",kind:"danger",onClick:async()=>{try{const c=await getClient();try{await c.unload()}catch{}await c.purge(MODEL_ID);modelLoaded=false;setEngine("AI model not downloaded","First setup required · approx. 2.25 GB");$("generate").disabled=false;closeModal()}catch(e){closeModal();openModal({title:"Could not clear model",content:friendlyError(e),actions:[{label:"OK",kind:"primary",onClick:closeModal}]})}}}
       ]});
     }},
     { label: "Close", kind: "primary", onClick: closeModal }
