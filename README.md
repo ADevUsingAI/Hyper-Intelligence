@@ -1,39 +1,26 @@
 # Playground
 
-iPhone-first PWA with a near-native Image Playground-inspired composition screen.
+iPhone-first PWA with an Image Playground-inspired composition screen.
 
-## UI
+## iPhone crash protection
 
-- Black, full-screen image composition view
-- Top style selector with Animation, Illustration, Sketch, Genmoji and ChatGPT choices
-- Floating removable concept bubbles, up to seven concepts
-- Swipeable concept groups: themes, expressions, costumes, accessories and places
-- Circular suggestion thumbnails and bottom prompt composer
-- Local image library with share/save actions
-- Home Screen display name: **Playground**
+The previous browser model path attempted to download and initialize Janus-Pro-1B (estimated at approximately 2.25 GiB) inside iOS Safari. Model files are only part of the memory cost: WebGPU and WASM allocations add to the same tab's memory pressure. The app now **blocks this model download on iOS** and clears the known partial model caches (`web-txt2img-v1` and `transformers-cache`) so repeated attempts do not keep crashing Safari.
 
-The layout is based on the interaction structure documented in Apple's iOS 26 Image Playground guide. This is an independent implementation and does not include Apple's assets, private model, or proprietary rendering code.
+This avoids the known failure path; it does not make Janus-Pro-1B run on an iPhone. No smaller high-quality on-device model has been verified as a safe replacement on iPhone 12 mini.
 
-## Local image generation
+## Photo and person import
 
-The app uses Janus-Pro-1B through Transformers.js and WebGPU. First-time model download is approximately 2.25 GiB. The model and generated images are handled by the browser locally after download.
+The person and photo controls now open the device photo picker. Selected images are decoded, normalized to JPEG, reduced to a maximum 1440-pixel edge, stored locally in IndexedDB, shown as removable thumbnails, and restored on the next launch. Limits: three person images and six photos, each source file up to 30 MB.
 
-**Important:** iPhone 12 mini memory is a limiting factor. Loading a 2.25 GiB model plus GPU allocations may fail or cause Safari to terminate the tab. The model is not Apple’s model, and matching Apple’s image quality or a generation time under 10 seconds is not guaranteed. Photo/person-conditioned generation and targeted object editing are not implemented in this version.
+Important: the current Janus-Pro-1B wrapper accepts only a text prompt. Imported photos are displayed and stored as references but are **not** passed into AI generation. The web platform also does not expose Apple's private People/Photos face-album picker; the user selects images from the standard iOS photo picker.
 
-## Notifications
+## App icon
 
-A foreground completion notification can be shown after permission is granted. The service worker can display externally delivered Web Push messages, but this repository does not contain a VAPID key pair or push server. iOS may suspend local generation while the PWA is backgrounded; the app cannot promise a background completion notification.
+The app uses an original, pastel-iridescent character-in-a-bubble icon inspired by the visual style of the iOS 18 Image Playground app icon. It is not Apple's original artwork.
 
-## Deploy and install
+## Build and deploy
 
-GitHub Actions builds and deploys the Vite app to GitHub Pages on every push to `main`.
-
-Open the Pages URL in iPhone Safari, then Share → Add to Home Screen. The saved icon name is **Playground**.
-
-## Development
-
-```bash
 npm install
-npm run dev
 npm run build
-```
+
+GitHub Actions deploys to GitHub Pages on pushes to main. The Home Screen label is **Playground**.
