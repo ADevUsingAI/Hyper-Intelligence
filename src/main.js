@@ -96,7 +96,7 @@ function setProgress(text, pct=null) {
   $("workingOverlay").hidden = false;
   safeText($("workingLabel"), text);
   $("workingBar").style.width = pct == null ? "28%" : Math.max(0, Math.min(100, pct)) + "%";
-  $("cancelButton").hidden = !generating;
+  $("cancelButton").hidden = !generating || isNativeShell();
 }
 function hideProgress() { $("workingOverlay").hidden = true; $("workingBar").style.width = "0"; }
 function friendlyError(error) {

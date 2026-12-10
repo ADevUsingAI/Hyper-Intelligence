@@ -9,6 +9,7 @@ enum ModelStoreError: LocalizedError {
     case checksumMismatch(String)
     case unsafePath(String)
     case emptyModel
+    case insufficientStorage
 
     var errorDescription: String? {
         switch self {
@@ -19,6 +20,7 @@ enum ModelStoreError: LocalizedError {
         case .checksumMismatch(let name): return "ダウンロードしたファイルの整合性を確認できませんでした: \(name)"
         case .unsafePath(let name): return "不正なファイルパスを検出しました: \(name)"
         case .emptyModel: return "ダウンロード対象のモデルファイルが見つかりませんでした。"
+        case .insufficientStorage: return "モデルの保存に必要な空き容量が足りません。不要なファイルを削除して、少なくとも約2.5GB以上の空きを確保してください。"
         }
     }
 }
@@ -92,6 +94,10 @@ final class ModelStore {
         let checksums = parseChecksums(String(decoding: sumData, as: UTF8.self))
 
         let totalBytes = max(1, files.reduce(Int64(0)) { $0 + max(0, $1.size ?? 0) })
+        let availableBytes = try? support.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage
+        if let availableBytes, availableBytes < totalBytes + 900 * 1024 * 1024 {
+            throw ModelStoreError.insufficientStorage
+        }
         var completedBytes: Int64 = 0
 
         for (index, file) in files.enumerated() {
@@ -102,9 +108,16 @@ final class ModelStore {
             try fm.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
 
             let source = try resolveURL(path: "compiled/" + relativePath, revision: revision)
-            let (temporaryURL, response) = try await URLSession.shared.download(from: source)
+            let downloader = FileDownloadDelegate { written, expected in
+                let denominator = max(Int64(1), expected > 0 ? expected : (file.size ?? 1))
+                let currentFraction = Double(min(written, denominator)) / Double(denominator)
+                let overall = min(0.98, (Double(completedBytes) + Double(file.size ?? 0) * currentFraction) / Double(totalBytes))
+                progress("\(relativePath) をダウンロード中…", overall)
+            }
+            let (temporaryURL, response) = try await downloader.download(from: source)
             guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
                 let status = (response as? HTTPURLResponse)?.statusCode ?? -1
+                try? fm.removeItem(at: temporaryURL)
                 throw ModelStoreError.httpStatus(status)
             }
 
@@ -244,5 +257,69 @@ final class ModelStore {
         )
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         return directory
+    }
+}
+
+
+private final class FileDownloadDelegate: NSObject, URLSessionDownloadDelegate {
+    private let onProgress: (Int64, Int64) -> Void
+    private var continuation: CheckedContinuation<(URL, URLResponse), Error>?
+    private var session: URLSession?
+
+    init(onProgress: @escaping (Int64, Int64) -> Void) {
+        self.onProgress = onProgress
+    }
+
+    func download(from url: URL) async throws -> (URL, URLResponse) {
+        try await withCheckedThrowingContinuation { continuation in
+            self.continuation = continuation
+            let configuration = URLSessionConfiguration.default
+            configuration.timeoutIntervalForResource = 60 * 60
+            let session = URLSession(configuration: configuration, delegate: self, delegateQueue: nil)
+            self.session = session
+            session.downloadTask(with: url).resume()
+        }
+    }
+
+    func urlSession(
+        _ session: URLSession,
+        downloadTask: URLSessionDownloadTask,
+        didWriteData bytesWritten: Int64,
+        totalBytesWritten: Int64,
+        totalBytesExpectedToWrite: Int64
+    ) {
+        onProgress(totalBytesWritten, totalBytesExpectedToWrite)
+    }
+
+    func urlSession(
+        _ session: URLSession,
+        downloadTask: URLSessionDownloadTask,
+        didFinishDownloadingTo location: URL
+    ) {
+        guard let response = downloadTask.response else {
+            continuation?.resume(throwing: ModelStoreError.invalidResponse)
+            continuation = nil
+            session.finishTasksAndInvalidate()
+            return
+        }
+
+        let destination = FileManager.default.temporaryDirectory
+            .appendingPathComponent("playground-download-\(UUID().uuidString)")
+        do {
+            try FileManager.default.moveItem(at: location, to: destination)
+            continuation?.resume(returning: (destination, response))
+        } catch {
+            continuation?.resume(throwing: error)
+        }
+        continuation = nil
+        session.finishTasksAndInvalidate()
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        if let error, let continuation {
+            continuation.resume(throwing: error)
+            self.continuation = nil
+        }
+        session.finishTasksAndInvalidate()
     }
 }
