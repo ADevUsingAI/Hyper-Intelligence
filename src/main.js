@@ -6,472 +6,490 @@ const BASE = import.meta.env.BASE_URL;
 const MODEL_ID = "janus-pro-1b";
 const MODEL_BYTES = 2305 * 1024 * 1024;
 const DB_NAME = "playground-local-library";
-const DB_VERSION = 1;
 const STORE = "images";
+const MAX_CONCEPTS = 7;
+
+const STYLES = [
+  { id:"animation", name:"アニメーション", css:"style-ball-animation", prompt:"beautiful high-end 3D animated film still, expressive character design, cinematic soft lighting, polished stylized rendering" },
+  { id:"illustration", name:"イラスト", css:"style-ball-illustration", prompt:"beautiful contemporary illustration, clean shapes, expressive linework, balanced color blocking, refined editorial composition" },
+  { id:"sketch", name:"スケッチ", css:"style-ball-sketch", prompt:"intricate colored pencil and ink sketch, delicate hand-drawn lines, rich fine detail, artistic paper texture" },
+  { id:"genmoji", name:"ジェン文字", css:"style-ball-genmoji", prompt:"playful expressive 3D emoji sticker, clean silhouette, vibrant colors, isolated subject" },
+  { id:"chatgpt", name:"ChatGPT", css:"style-ball-chatgpt", prompt:"high quality imaginative digital artwork, detailed visual storytelling, polished composition" }
+];
+
+const CATEGORIES = [
+  { id:"themes", label:"テーマ", items:[
+    ["冒険","🧭","epic adventure"],["誕生日","🎂","birthday celebration"],["ディスコ","🪩","disco party"],["ファンタジー","🦄","fantasy world"],["花火","🎆","fireworks at night"],["愛","💗","romantic love theme"],["星空","🌌","starry night"],["夏","🏖️","summer holiday"],["パーティー","🎉","festive party"],["冬","❄️","winter wonderland"],["宇宙","🪐","outer space"],["夕焼け","🌅","beautiful sunset"]
+  ]},
+  { id:"expressions", label:"表情", items:[
+    ["笑顔","😊","warm happy expression"],["好奇心","🤔","curious expression"],["驚き","😮","surprised expression"],["夢見る","💭","dreamy expression"],["自信","😎","confident expression"],["穏やか","😌","calm gentle expression"],["わくわく","🤩","excited joyful expression"],["いたずら","😏","mischievous expression"]
+  ]},
+  { id:"costumes", label:"衣装", items:[
+    ["宇宙飛行士","🧑‍🚀","astronaut suit"],["王族","👑","royal costume"],["探検家","🥾","adventurer outfit"],["魔法使い","🪄","wizard robe"],["パイロット","🧑‍✈️","pilot uniform"],["騎士","🛡️","fantasy knight armor"],["水兵","⚓","sailor outfit"],["ヒーロー","🦸","storybook hero costume"]
+  ]},
+  { id:"accessories", label:"アクセサリ", items:[
+    ["サングラス","🕶️","stylish sunglasses"],["王冠","👑","ornate crown"],["スカーフ","🧣","colorful scarf"],["花飾り","🌸","delicate flower accessory"],["眼鏡","🤓","round eyeglasses"],["リボン","🎀","silk ribbon"],["バックパック","🎒","adventure backpack"],["魔法の杖","🪄","glowing magic wand"]
+  ]},
+  { id:"places", label:"場所", items:[
+    ["森","🌳","enchanted forest"],["都会","🌆","modern city skyline"],["海辺","🏝️","tropical beach"],["山","🏔️","majestic mountains"],["水中","🐠","underwater world"],["宇宙基地","🛰️","futuristic space station"],["花畑","🌷","blooming flower field"],["古城","🏰","ancient castle"]
+  ]}
+];
 
 let client = null;
 let modelLoaded = false;
 let modelLoading = false;
 let generating = false;
-let activeAbort = null;
+let abortCurrent = null;
 let currentBlob = null;
 let currentUrl = null;
-let selectedStyle = "dreamlike digital illustration, luminous colors, intricate details";
-let lastPrompt = "";
-let notificationPermission = "default";
+let currentRecordId = null;
 let db = null;
-let galleryObjectUrls = [];
+let selectedStyle = STYLES[0];
+let selectedConcepts = [];
+let categoryIndex = 0;
+let suggestionExpanded = false;
+let notificationAllowed = false;
+let galleryUrls = [];
 
-function setStageState(text) { $("stageState").textContent = text; }
-function setEngine(label, detail) { $("engineLabel").textContent = label; $("engineDetail").textContent = detail; }
-function showProgress(label, percent = null, foot = "") {
-  $("progressWrap").hidden = false;
-  $("progressLabel").textContent = label;
-  $("progressPercent").textContent = percent == null ? "…" : percent + "%";
-  $("progressFill").style.width = percent == null ? "26%" : Math.max(0, Math.min(100, percent)) + "%";
-  $("progressFoot").textContent = foot || "Playgroundを開いたままにしてください。";
-}
-function hideProgress() { $("progressWrap").hidden = true; $("progressFill").style.width = "0%"; }
-function formatBytes(n) {
-  if (!Number.isFinite(n)) return "";
-  return n >= 1024 ** 3 ? (n / 1024 ** 3).toFixed(2) + " GB" : (n / 1024 ** 2).toFixed(0) + " MB";
-}
-function openModal({eyebrow = "PLAYGROUND", title, content, actions = []}) {
-  $("modalEyebrow").textContent = eyebrow;
-  $("modalTitle").textContent = title;
+function safeText(element, text) { element.textContent = String(text ?? ""); }
+function openModal({eyebrow="PLAYGROUND", title, content, actions=[]}) {
+  safeText($("modalEyebrow"), eyebrow);
+  safeText($("modalTitle"), title);
   $("modalContent").replaceChildren();
   if (typeof content === "string") {
     const p = document.createElement("p"); p.textContent = content; $("modalContent").append(p);
-  } else $("modalContent").append(content);
+  } else if (content) $("modalContent").append(content);
   $("modalActions").replaceChildren();
-  actions.forEach(({label, kind = "secondary", onClick}) => {
-    const b = document.createElement("button");
-    b.className = "modal-button " + kind;
-    b.textContent = label;
-    b.addEventListener("click", async () => { if (onClick) await onClick(); });
-    $("modalActions").append(b);
+  actions.forEach(({label, kind="secondary", onClick}) => {
+    const button = document.createElement("button");
+    button.className = "modal-button " + kind;
+    button.textContent = label;
+    button.addEventListener("click", async () => { button.disabled = true; try { await onClick?.(); } finally { button.disabled = false; } });
+    $("modalActions").append(button);
   });
   $("modalBackdrop").hidden = false;
   $("closeModal").focus();
 }
 function closeModal() { $("modalBackdrop").hidden = true; }
 $("closeModal").addEventListener("click", closeModal);
-$("modalBackdrop").addEventListener("click", (e) => { if (e.target === $("modalBackdrop")) closeModal(); });
+$("modalBackdrop").addEventListener("click", e => { if (e.target === $("modalBackdrop")) closeModal(); });
 
-async function openDatabase() {
+function showSheet(id) {
+  $("sheetBackdrop").hidden = false;
+  document.querySelectorAll(".bottom-sheet").forEach(sheet => sheet.hidden = sheet.id !== id);
+}
+function closeSheet() { $("sheetBackdrop").hidden = true; }
+$("sheetBackdrop").addEventListener("click", e => { if (e.target === $("sheetBackdrop")) closeSheet(); });
+document.querySelectorAll("[data-close-sheet]").forEach(b => b.addEventListener("click", closeSheet));
+
+function setEngine(text, size="") { safeText($("engineStatus"), text); safeText($("engineSize"), size); }
+function setProgress(text, pct=null) {
+  $("workingOverlay").hidden = false;
+  safeText($("workingLabel"), text);
+  $("workingBar").style.width = pct == null ? "28%" : Math.max(0, Math.min(100, pct)) + "%";
+  $("cancelButton").hidden = !generating;
+}
+function hideProgress() { $("workingOverlay").hidden = true; $("workingBar").style.width = "0"; }
+function friendlyError(error) {
+  const message = String(error?.message || error || "Unknown error");
+  if (/memory|out of memory|allocation|device lost|device was lost/i.test(message)) return "GPUメモリが足りない可能性があります。Safariのほかのタブを閉じ、端末を再起動してから再試行してください。";
+  if (/fetch|network|failed to load|ERR_/i.test(message)) return "モデルを取得できませんでした。通信状態を確認してから再試行してください。";
+  return message.slice(0, 260);
+}
+function formatBytes(n) { return n >= 1024**3 ? (n/1024**3).toFixed(2)+" GB" : (n/1024**2).toFixed(0)+" MB"; }
+
+async function openDb() {
   if (!("indexedDB" in window)) return null;
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, DB_VERSION);
+    const request = indexedDB.open(DB_NAME, 1);
     request.onupgradeneeded = () => {
       const database = request.result;
-      if (!database.objectStoreNames.contains(STORE)) database.createObjectStore(STORE, { keyPath: "id" });
+      if (!database.objectStoreNames.contains(STORE)) database.createObjectStore(STORE, { keyPath:"id" });
     };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
   });
 }
-function dbRequest(mode, callback) {
-  return new Promise((resolve, reject) => {
-    if (!db) return reject(new Error("Local library is not available."));
+function dbCall(mode, action) {
+  return new Promise((resolve,reject) => {
+    if (!db) return reject(new Error("IndexedDB is unavailable"));
     const tx = db.transaction(STORE, mode);
-    const req = callback(tx.objectStore(STORE));
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-    tx.onabort = () => reject(tx.error || new Error("Database transaction aborted."));
+    const request = action(tx.objectStore(STORE));
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+    tx.onabort = () => reject(tx.error || new Error("Database transaction aborted"));
   });
 }
-async function saveImage(blob, prompt) {
-  const record = { id: crypto.randomUUID(), blob, prompt, createdAt: Date.now() };
-  await dbRequest("readwrite", (store) => store.put(record));
-  await renderGallery();
+async function allRecords() {
+  const list = await dbCall("readonly", store => store.getAll());
+  return list.sort((a,b) => b.createdAt - a.createdAt);
+}
+async function persistImage(blob, prompt) {
+  if (!db) return null;
+  const record = { id: crypto.randomUUID(), blob, prompt, createdAt:Date.now(), style:selectedStyle.name, concepts:selectedConcepts.map(x=>x.name) };
+  await dbCall("readwrite", store => store.put(record));
   return record;
 }
-async function renderGallery() {
-  const root = $("gallery");
-  galleryObjectUrls.forEach((url) => URL.revokeObjectURL(url));
-  galleryObjectUrls = [];
-  root.replaceChildren();
-  if (!db) { root.innerHTML = '<div class="gallery-empty"><span class="empty-mark">✧</span><span>Local image storage is unavailable.</span></div>'; return; }
-  const records = await dbRequest("readonly", (store) => store.getAll());
-  records.sort((a, b) => b.createdAt - a.createdAt);
-  if (!records.length) {
-    const empty = document.createElement("div");
-    empty.className = "gallery-empty";
-    empty.innerHTML = '<span class="empty-mark">✧</span><span>Your creations will appear here.</span>';
-    root.append(empty);
-    return;
-  }
-  records.slice(0, 24).forEach((record) => {
+function revokeGalleryUrls() {
+  galleryUrls.forEach(url => URL.revokeObjectURL(url));
+  galleryUrls = [];
+}
+async function renderLibrary() {
+  const grid = $("libraryGrid");
+  revokeGalleryUrls();
+  grid.replaceChildren();
+  if (!db) { $("libraryEmpty").hidden = false; return; }
+  const records = await allRecords();
+  $("libraryEmpty").hidden = records.length > 0;
+  records.forEach(record => {
     const card = document.createElement("button");
-    card.className = "gallery-card";
-    card.type = "button";
-    const img = document.createElement("img");
-    img.src = URL.createObjectURL(record.blob);
-    galleryObjectUrls.push(img.src);
-    img.alt = record.prompt || "Saved creation";
+    card.className = "library-card";
+    const image = document.createElement("img");
+    image.src = URL.createObjectURL(record.blob);
+    galleryUrls.push(image.src);
+    image.alt = record.prompt || "Playground image";
     const caption = document.createElement("span");
-    caption.textContent = record.prompt || "Untitled creation";
-    card.append(img, caption);
-    card.addEventListener("click", () => showRecord(record));
-    root.append(card);
+    caption.textContent = record.prompt || "画像";
+    card.append(image, caption);
+    card.addEventListener("click", () => {
+      currentRecordId = record.id;
+      currentBlob = record.blob;
+      if (currentUrl) URL.revokeObjectURL(currentUrl);
+      currentUrl = URL.createObjectURL(record.blob);
+      $("resultImage").src = currentUrl;
+      $("resultImage").hidden = false;
+      $("imageWrap").hidden = false;
+      $("emptyCenter").hidden = true;
+      $("prompt").value = record.prompt || "";
+      updatePromptState();
+      $("doneButton").disabled = false;
+      $("canvasFooter").hidden = false;
+      showView("createView");
+    });
+    grid.append(card);
   });
 }
-function showRecord(record) {
-  currentBlob = record.blob;
+function showView(id) {
+  $("createView").classList.toggle("active", id === "createView");
+  $("libraryView").classList.toggle("active", id === "libraryView");
+  $("libraryView").hidden = id !== "libraryView";
+}
+async function openLibrary() { await renderLibrary(); showView("libraryView"); }
+$("backButton").addEventListener("click", openLibrary);
+$("libraryClose").addEventListener("click", () => showView("createView"));
+$("newImage").addEventListener("click", resetCanvas);
+
+function resetCanvas() {
+  currentBlob = null; currentRecordId = null;
   if (currentUrl) URL.revokeObjectURL(currentUrl);
-  currentUrl = URL.createObjectURL(record.blob);
-  $("resultImage").src = currentUrl;
-  $("resultImage").hidden = false;
-  $("stageArt").hidden = true;
-  $("stageCaption").hidden = true;
-  $("resultTools").hidden = false;
-  $("prompt").value = record.prompt || "";
-  updateCharCount();
-  setStageState("SAVED CREATION");
-  window.scrollTo({ top: 0, behavior: "smooth" });
-}
-async function clearGallery() {
-  if (!db) return;
-  await dbRequest("readwrite", (store) => store.clear());
-  await renderGallery();
-  $("resultImage").hidden = true;
-  $("stageArt").hidden = false;
-  $("stageCaption").hidden = false;
-  $("resultTools").hidden = true;
-  currentBlob = null;
-  currentUrl && URL.revokeObjectURL(currentUrl);
   currentUrl = null;
-  setStageState("READY TO CREATE");
+  $("resultImage").removeAttribute("src");
+  $("resultImage").hidden = true;
+  $("imageWrap").hidden = true;
+  $("emptyCenter").hidden = false;
+  $("canvasFooter").hidden = true;
+  $("doneButton").disabled = true;
+  $("prompt").value = "";
+  selectedConcepts = [];
+  renderSelected();
+  updatePromptState();
+  setEngine(modelLoaded ? "オンデバイスAI · 準備完了" : "オンデバイスAI · 初回モデル準備が必要", modelLoaded ? "" : "約2.25 GB");
+  showView("createView");
 }
-$("clearGallery").addEventListener("click", () => openModal({
-  title: "Clear your collection?",
-  content: "この端末に保存した生成画像をすべて削除します。この操作は取り消せません。",
-  actions: [
-    { label: "Cancel", kind: "secondary", onClick: closeModal },
-    { label: "Delete all", kind: "danger", onClick: async () => { await clearGallery(); closeModal(); } }
-  ]
-}));
-
-function updateCharCount() { $("charCount").textContent = $("prompt").value.length; }
-$("prompt").addEventListener("input", updateCharCount);
-$("clearPrompt").addEventListener("click", () => { $("prompt").value = ""; updateCharCount(); $("prompt").focus(); });
-document.querySelectorAll(".style-chip").forEach((button) => {
-  button.addEventListener("click", () => {
-    document.querySelectorAll(".style-chip").forEach((x) => x.classList.toggle("active", x === button));
-    selectedStyle = button.dataset.style;
-  });
-});
-
-async function detectRuntime() {
-  if (!("gpu" in navigator)) return { ok: false, reason: "このSafariではWebGPUが利用できません。" };
+$("doneButton").addEventListener("click", async () => {
+  if (!currentBlob) return;
   try {
-    const adapter = await navigator.gpu.requestAdapter({ powerPreference: "high-performance" });
-    if (!adapter) return { ok: false, reason: "この端末で利用できるGPUアダプターが見つかりません。" };
-    const features = [...adapter.features];
-    const limits = adapter.limits;
-    return { ok: true, adapter, features, limits };
-  } catch (error) {
-    return { ok: false, reason: error?.message || "WebGPUの初期化に失敗しました。" };
-  }
-}
-async function storageStatus() {
-  try {
-    const estimate = await navigator.storage?.estimate?.();
-    return {
-      quota: estimate?.quota ?? null,
-      usage: estimate?.usage ?? null,
-      available: estimate?.quota != null && estimate?.usage != null ? estimate.quota - estimate.usage : null
-    };
-  } catch { return { quota: null, usage: null, available: null }; }
-}
-function friendlyError(error) {
-  const message = String(error?.message || error || "Unknown error");
-  if (/memory|out of memory|allocation|device lost|device was lost/i.test(message)) {
-    return "GPUメモリが不足した可能性があります。Safariを閉じて開き直し、他のタブを閉じてから再試行してください。";
-  }
-  if (/fetch|network|failed to load|ERR_/i.test(message)) {
-    return "モデルの取得に失敗しました。通信状態を確認してから再試行してください。";
-  }
-  return message.slice(0, 260);
-}
-async function getClient() {
-  if (client) return client;
-  client = Txt2ImgWorkerClient.createDefault();
-  return client;
-}
-function modelPreflightMessage(runtime, storage) {
-  const fragment = document.createDocumentFragment();
-  const p = document.createElement("p");
-  p.textContent = "高品質モデル Janus-Pro-1B をこの端末にダウンロードします。画像生成は端末内のWebGPUで実行され、プロンプトや生成画像を生成サーバーへ送信しません。";
-  const list = document.createElement("div");
-  list.className = "spec-list";
-  const rows = [
-    ["モデル容量", "約2.25 GB（初回のみ）"],
-    ["GPU", runtime.features.includes("shader-f16") ? "WebGPU · shader-f16 対応" : "WebGPU · shader-f16 非対応"],
-    ["生成処理", "この端末内で実行"],
-    ["通信", "初回モデル取得時のみ必要"]
-  ];
-  if (storage.available != null) rows.push(["利用可能な保存容量", formatBytes(storage.available)]);
-  rows.forEach(([key, value]) => {
-    const row = document.createElement("div");
-    const k = document.createElement("span"); k.textContent = key;
-    const v = document.createElement("strong"); v.textContent = value;
-    row.append(k, v); list.append(row);
-  });
-  const warning = document.createElement("div");
-  warning.className = "warning-note";
-  warning.textContent = "重要：iPhone 12 miniでは、このモデルの重みとGPUメモリを同時に確保できず、Safariが終了する可能性があります。Apple純正Image Playgroundと同等の画質・10秒以内の生成は保証できません。端末で実測されていないため、無理にダウンロードしない選択もできます。";
-  fragment.append(p, list, warning);
-  return fragment;
-}
-async function ensureModel() {
-  if (modelLoaded || modelLoading) return modelLoaded;
-  const runtime = await detectRuntime();
-  if (!runtime.ok) {
-    openModal({
-      eyebrow: "DEVICE CHECK",
-      title: "Local AI isn't available",
-      content: runtime.reason + " このPWAはWebGPUなしでは画像生成を実行しません。",
-      actions: [{ label: "OK", kind: "primary", onClick: closeModal }]
-    });
-    return false;
-  }
-  const storage = await storageStatus();
-  if (storage.available != null && storage.available < MODEL_BYTES * 1.1) {
-    openModal({
-      eyebrow: "STORAGE CHECK",
-      title: "Not enough local storage",
-      content: "このモデルには約2.25 GBが必要です。Safariのサイトデータ保存領域に十分な空き容量がないため、ダウンロードを開始しません。",
-      actions: [{ label: "OK", kind: "primary", onClick: closeModal }]
-    });
-    return false;
-  }
-  if (navigator.storage?.persist) {
-    try { await navigator.storage.persist(); } catch {}
-  }
-  const body = modelPreflightMessage(runtime, storage);
-  openModal({
-    eyebrow: "FIRST-TIME SETUP",
-    title: "Download the local model?",
-    content: body,
-    actions: [
-      { label: "Not now", kind: "secondary", onClick: closeModal },
-      { label: "I understand · Continue", kind: "primary", onClick: async () => { closeModal(); await loadModel(); } }
-    ]
-  });
-  return false;
-}
-async function loadModel() {
-  if (modelLoading || modelLoaded) return modelLoaded;
-  modelLoading = true;
-  $("cancelTask").hidden = true;
-  $("generate").disabled = true;
-  setStageState("PREPARING LOCAL AI");
-  setEngine("Downloading local model…", "First-time setup · approx. 2.25 GB");
-  showProgress("Preparing the local model…", 0, "通信が切れないようにしてください。");
-  try {
-    const c = await getClient();
-    const caps = await c.detect();
-    if (!caps.webgpu) throw new Error("WebGPU is not available in this worker.");
-    const result = await c.load(MODEL_ID, { backendPreference: ["webgpu"] }, (event) => {
-      const pct = typeof event?.pct === "number" ? Math.round(event.pct) : null;
-      const bytes = typeof event?.bytesDownloaded === "number" ? formatBytes(event.bytesDownloaded) : "";
-      const total = typeof event?.totalBytesExpected === "number" ? formatBytes(event.totalBytesExpected) : "approx. 2.25 GB";
-      showProgress(event?.message || "Downloading model…", pct, bytes ? bytes + " / " + total : "初回のみ大容量モデルをダウンロードします。");
-    });
-    if (!result?.ok) throw new Error(result?.message || result?.reason || "Model loading failed.");
-    modelLoaded = true;
-    setEngine("Local AI ready", "Janus-Pro-1B · stored in browser cache");
-    setStageState("READY TO CREATE");
-    hideProgress();
-    $("generate").disabled = false;
-    return true;
-  } catch (error) {
-    setEngine("Model setup failed", "Tap Create to retry");
-    setStageState("MODEL SETUP FAILED");
-    hideProgress();
-    openModal({
-      eyebrow: "MODEL SETUP",
-      title: "Couldn't prepare the local model",
-      content: friendlyError(error),
-      actions: [
-        { label: "Close", kind: "secondary", onClick: closeModal },
-        { label: "Retry", kind: "primary", onClick: async () => { closeModal(); await loadModel(); } }
-      ]
-    });
-    return false;
-  } finally {
-    modelLoading = false;
-    $("cancelTask").hidden = false;
-    $("generate").disabled = !modelLoaded;
-  }
-}
-async function generateImage() {
-  if (generating) return;
-  const rawPrompt = $("prompt").value.trim();
-  if (!rawPrompt) {
-    $("prompt").focus();
-    $("prompt").placeholder = "まずは、つくりたい画像を言葉にしてみてください。";
-    return;
-  }
-  if (!modelLoaded) {
-    await ensureModel();
-    return;
-  }
-  generating = true;
-  $("generate").disabled = true;
-  $("generateLabel").textContent = "Creating…";
-  setStageState("CREATING ON DEVICE");
-  const prompt = rawPrompt + ", " + selectedStyle;
-  lastPrompt = prompt;
-  $("cancelTask").hidden = false;
-  showProgress("Creating your image…", null, "生成中はPlaygroundを開いたままにしてください。");
-  const start = performance.now();
-  try {
-    const { promise, abort } = client.generate({ prompt }, (event) => {
-      const p = typeof event?.pct === "number" ? Math.round(event.pct) : (typeof event?.progress === "number" ? Math.round(event.progress * 100) : null);
-      const phase = event?.phase === "image_tokens" ? "Rendering image…" : "Creating your image…";
-      showProgress(phase, p, event?.count && event?.total ? event.count + " / " + event.total + " image tokens" : "すべての処理は端末内で行われます。");
-    }, { busyPolicy: "reject" });
-    activeAbort = abort;
-    const result = await promise;
-    activeAbort = null;
-    if (!result?.ok || !result.blob) throw new Error(result?.message || result?.reason || "Generation failed.");
-    currentBlob = result.blob;
-    if (currentUrl) URL.revokeObjectURL(currentUrl);
-    currentUrl = URL.createObjectURL(result.blob);
-    $("resultImage").src = currentUrl;
-    $("resultImage").hidden = false;
-    $("stageArt").hidden = true;
-    $("stageCaption").hidden = true;
-    $("resultTools").hidden = false;
-    setStageState("CREATED · " + ((result.timeMs || performance.now() - start) / 1000).toFixed(1) + " SEC");
-    try {
-      await saveImage(result.blob, rawPrompt);
-    } catch {
-      showProgress("Image created", 100, "画像は表示されましたが、この端末のライブラリには保存できませんでした。");
+    if (!currentRecordId) {
+      const record = await persistImage(currentBlob, $("prompt").value.trim());
+      currentRecordId = record?.id || null;
     }
-    hideProgress();
-    setEngine("Local AI ready", "Generated entirely on this device");
-    await notifyCompletion();
+    await openLibrary();
   } catch (error) {
-    setStageState("GENERATION STOPPED");
-    showProgress("Generation could not be completed.", 0, friendlyError(error));
-    openModal({
-      eyebrow: "GENERATION",
-      title: "Image generation failed",
-      content: friendlyError(error),
-      actions: [{ label: "Close", kind: "primary", onClick: closeModal }]
-    });
-  } finally {
-    generating = false;
-    activeAbort = null;
-    $("generate").disabled = !modelLoaded;
-    $("generateLabel").textContent = "Create";
+    openModal({title:"保存できませんでした",content:"端末のローカル保存領域を利用できませんでした。画像はこの画面に表示されたままです。",actions:[{label:"閉じる",kind:"primary",onClick:closeModal}]});
   }
-}
-$("generate").addEventListener("click", generateImage);
-$("cancelTask").addEventListener("click", async () => {
-  if (activeAbort) { try { await activeAbort(); } catch {} }
-  hideProgress();
-  setStageState("CANCEL REQUESTED");
 });
-async function notifyCompletion() {
-  if (document.visibilityState !== "visible") return;
-  if (Notification.permission === "granted") {
-    try {
-      const registration = await navigator.serviceWorker?.getRegistration();
-      if (registration) await registration.showNotification("Playground", {
-        body: "画像ができました。",
-        icon: BASE + "icon-192.png",
-        badge: BASE + "icon-192.png",
-        tag: "playground-created",
-        data: { url: BASE }
-      });
-      else new Notification("Playground", { body: "画像ができました。" });
-    } catch {}
-  }
-}
-async function requestNotifications() {
-  if (!("Notification" in window)) {
-    openModal({ title: "Notifications unavailable", content: "このブラウザでは通知を利用できません。", actions: [{ label: "OK", kind: "primary", onClick: closeModal }] });
-    return;
-  }
-  if (Notification.permission === "granted") {
-    openModal({ title: "Completion alerts are on", content: "アプリを開いている間に生成が完了すると通知します。バックグラウンドでの生成継続や完了通知は保証できません。", actions: [{ label: "OK", kind: "primary", onClick: closeModal }] });
-    return;
-  }
-  const permission = await Notification.requestPermission();
-  notificationPermission = permission;
-  openModal({ title: permission === "granted" ? "Notifications enabled" : "Notifications not enabled", content: permission === "granted" ? "生成完了時に通知します。PWAを閉じた状態でのローカル生成は継続しません。" : "通知は許可されませんでした。設定アプリから変更できます。", actions: [{ label: "OK", kind: "primary", onClick: closeModal }] });
-}
-$("openSettings").addEventListener("click", async () => {
-  const runtime = await detectRuntime();
-  const content = document.createDocumentFragment();
-  const state = document.createElement("div"); state.className = "settings-state";
-  state.textContent = runtime.ok ? "WebGPU available · " + (runtime.features.includes("shader-f16") ? "FP16 support" : "FP16 feature not reported") : "WebGPU unavailable";
-  const p = document.createElement("p");
-  p.textContent = "Playgroundはオンデバイス生成を優先します。モデル取得後の画像生成は端末内で処理します。生成完了通知はアプリを開いている間のみ対応します。";
-  const note = document.createElement("div"); note.className = "warning-note";
-  note.textContent = "Janus-Pro-1Bは約2.25 GBです。iPhone 12 miniではメモリ不足になる可能性があり、Apple純正と同等の品質・速度は保証できません。";
-  content.append(state, p, note);
-  const actions = [
-    { label: "Enable completion alerts", kind: "secondary", onClick: requestNotifications },
-    { label: "Clear downloaded model", kind: "danger", onClick: async () => {
-      openModal({ title: "Delete local model data?", content: "保存済みのモデルキャッシュを削除します。次回利用時は再ダウンロードが必要です。", actions: [
-        {label:"Cancel",kind:"secondary",onClick:closeModal},
-        {label:"Delete model",kind:"danger",onClick:async()=>{try{const c=await getClient();try{await c.unload()}catch{}await c.purge(MODEL_ID);modelLoaded=false;setEngine("AI model not downloaded","First setup required · approx. 2.25 GB");$("generate").disabled=false;closeModal()}catch(e){closeModal();openModal({title:"Could not clear model",content:friendlyError(e),actions:[{label:"OK",kind:"primary",onClick:closeModal}]})}}}
-      ]});
-    }},
-    { label: "Close", kind: "primary", onClick: closeModal }
-  ];
-  openModal({ eyebrow: "PREFERENCES", title: "Playground settings", content, actions });
-});
-$("downloadImage").addEventListener("click", () => {
+$("shareButton").addEventListener("click", async () => {
   if (!currentBlob) return;
-  const url = URL.createObjectURL(currentBlob);
-  const a = document.createElement("a"); a.href = url; a.download = "playground-" + Date.now() + ".png";
-  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1500);
-});
-$("shareImage").addEventListener("click", async () => {
-  if (!currentBlob) return;
-  const file = new File([currentBlob], "playground.png", { type: currentBlob.type || "image/png" });
-  if (navigator.canShare?.({ files: [file] }) && navigator.share) {
-    try { await navigator.share({ files: [file], title: "Playground" }); } catch {}
+  const file = new File([currentBlob], "playground.png", {type:currentBlob.type || "image/png"});
+  if (navigator.share && navigator.canShare?.({files:[file]})) {
+    try { await navigator.share({files:[file],title:"Playground"}); } catch {}
   } else {
     const url = URL.createObjectURL(currentBlob);
-    const a = document.createElement("a"); a.href = url; a.download = "playground.png"; a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1500);
+    const a = document.createElement("a"); a.href=url; a.download="playground.png"; a.click();
+    setTimeout(()=>URL.revokeObjectURL(url),1200);
   }
-});
-$("imageInput").addEventListener("change", async (event) => {
-  const file = event.target.files?.[0];
-  if (!file || !file.type.startsWith("image/")) return;
-  currentBlob = file;
-  if (currentUrl) URL.revokeObjectURL(currentUrl);
-  currentUrl = URL.createObjectURL(file);
-  $("resultImage").src = currentUrl; $("resultImage").hidden = false;
-  $("stageArt").hidden = true; $("stageCaption").hidden = true; $("resultTools").hidden = false;
-  setStageState("LOCAL IMAGE");
-  event.target.value = "";
 });
 
+function renderStyleButton() {
+  safeText($("styleName"), selectedStyle.name);
+  $("styleBall").className = "style-ball " + selectedStyle.css;
+}
+function renderStyleOptions() {
+  const root = $("styleOptions"); root.replaceChildren();
+  STYLES.forEach(style => {
+    const button = document.createElement("button");
+    button.className = "style-option" + (style.id===selectedStyle.id ? " selected":"");
+    const icon = document.createElement("span"); icon.className = "style-option-ball " + style.css;
+    const label = document.createElement("span"); label.textContent = style.name;
+    if (style.id===selectedStyle.id) { const check=document.createElement("span"); check.className="style-check"; check.textContent="✓"; button.append(icon,label,check); }
+    else button.append(icon,label);
+    button.addEventListener("click",()=>{selectedStyle=style;renderStyleButton();renderStyleOptions();closeSheet();});
+    root.append(button);
+  });
+}
+$("styleButton").addEventListener("click",()=>{renderStyleOptions();showSheet("styleSheet");});
+
+function renderCategories() {
+  const cat = CATEGORIES[categoryIndex];
+  safeText($("categoryTitle"), cat.label.toUpperCase());
+  const rail = $("suggestionRail"); rail.replaceChildren();
+  const chosen = suggestionExpanded ? cat.items : cat.items.slice(0, 7);
+  chosen.forEach(([name,emoji,description],index) => {
+    const item = document.createElement("button");
+    item.className = "suggestion" + (selectedConcepts.some(c=>c.name===name)?" selected":"");
+    const thumb = document.createElement("span");
+    thumb.className = "suggestion-thumb thumb-" + ((index%7)+1);
+    thumb.textContent = emoji;
+    const label = document.createElement("span"); label.className="suggestion-label"; label.textContent=name;
+    item.append(thumb,label);
+    item.addEventListener("click",()=>toggleConcept({name,emoji,description,category:cat.label}));
+    rail.append(item);
+  });
+  $("showMore").textContent = suggestionExpanded ? "閉じる" : "すべて表示";
+}
+function toggleConcept(concept) {
+  const index = selectedConcepts.findIndex(c=>c.name===concept.name);
+  if (index >= 0) selectedConcepts.splice(index,1);
+  else {
+    if (selectedConcepts.length >= MAX_CONCEPTS) {
+      openModal({title:"コンセプトは7個まで",content:"画像に追加できるコンセプトは最大7個です。別のコンセプトを選ぶには、先にいずれかを削除してください。",actions:[{label:"OK",kind:"primary",onClick:closeModal}]});
+      return;
+    }
+    selectedConcepts.push(concept);
+  }
+  renderSelected(); renderCategories(); renderAllConcepts();
+}
+function renderSelected() {
+  const root=$("selectedConcepts");root.replaceChildren();
+  selectedConcepts.forEach((concept,index)=>{
+    const bubble=document.createElement("div");
+    bubble.className="concept-bubble bubble-"+(index%7);
+    const remove=document.createElement("button");remove.className="concept-remove";remove.textContent="−";remove.setAttribute("aria-label",concept.name+"を削除");
+    remove.addEventListener("click",()=>toggleConcept(concept));
+    const icon=document.createElement("span");icon.className="concept-icon";icon.textContent=concept.emoji;
+    const label=document.createElement("span");label.className="concept-name";label.textContent=concept.name;
+    bubble.append(remove,icon,label);root.append(bubble);
+  });
+}
+function renderAllConcepts() {
+  const tabs=$("conceptTabs");tabs.replaceChildren();
+  CATEGORIES.forEach((cat,index)=>{
+    const b=document.createElement("button");b.className="concept-tab"+(index===categoryIndex?" active":"");b.textContent=cat.label;
+    b.addEventListener("click",()=>{categoryIndex=index;renderCategories();renderAllConcepts();});
+    tabs.append(b);
+  });
+  const list=$("allConcepts");list.replaceChildren();
+  CATEGORIES[categoryIndex].items.forEach(([name,emoji,description],i)=>{
+    const b=document.createElement("button");b.className="all-concept"+(selectedConcepts.some(c=>c.name===name)?" selected":"");
+    const ic=document.createElement("span");ic.className="all-concept-icon thumb-"+((i%7)+1);ic.textContent=emoji;
+    const label=document.createElement("span");label.textContent=name;
+    const check=document.createElement("span");check.className="all-check";check.textContent=selectedConcepts.some(c=>c.name===name)?"✓":"+";
+    b.append(ic,label,check);b.addEventListener("click",()=>toggleConcept({name,emoji,description,category:CATEGORIES[categoryIndex].label}));
+    list.append(b);
+  });
+}
+$("previousCategory").addEventListener("click",()=>{categoryIndex=(categoryIndex+CATEGORIES.length-1)%CATEGORIES.length;suggestionExpanded=false;renderCategories();});
+$("nextCategory").addEventListener("click",()=>{categoryIndex=(categoryIndex+1)%CATEGORIES.length;suggestionExpanded=false;renderCategories();});
+$("showMore").addEventListener("click",()=>{suggestionExpanded=!suggestionExpanded;renderCategories();});
+$("showMore").addEventListener("contextmenu",e=>e.preventDefault());
+$("suggestionRail").addEventListener("touchstart",e=>{window.__railX=e.touches[0].clientX;},{passive:true});
+$("suggestionRail").addEventListener("touchend",e=>{const dx=e.changedTouches[0].clientX-(window.__railX||0);if(Math.abs(dx)>65){categoryIndex=(categoryIndex+(dx<0?1:CATEGORIES.length-1))%CATEGORIES.length;suggestionExpanded=false;renderCategories();}},{passive:true});
+$("showMore").addEventListener("dblclick",()=>{renderAllConcepts();showSheet("conceptSheet");});
+$("showMore").addEventListener("click",()=>{ if(suggestionExpanded){renderAllConcepts();showSheet("conceptSheet");} });
+$("prompt").addEventListener("input",updatePromptState);
+$("prompt").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();createImage();}});
+function updatePromptState() {
+  const hasText=$("prompt").value.trim().length>0;
+  $("sendButton").disabled=!hasText||generating;
+  $("prompt").style.height="auto";
+  $("prompt").style.height=Math.min($("prompt").scrollHeight,96)+"px";
+}
+$("sendButton").addEventListener("click",createImage);
+
+function buildModelPrompt() {
+  const base=$("prompt").value.trim();
+  const tags=selectedConcepts.map(c=>c.description);
+  return [base,...tags,selectedStyle.prompt].filter(Boolean).join(", ");
+}
+async function detectGpu() {
+  if (!navigator.gpu) return {ok:false,reason:"このSafariではWebGPUが利用できません。"};
+  try {
+    const adapter=await navigator.gpu.requestAdapter({powerPreference:"high-performance"});
+    if (!adapter) return {ok:false,reason:"利用できるGPUアダプターが見つかりません。"};
+    return {ok:true,features:[...adapter.features]};
+  } catch(e) { return {ok:false,reason:e?.message||"WebGPUを初期化できません。"}; }
+}
+async function getStorage() {
+  try {
+    const result=await navigator.storage?.estimate?.();
+    return result?.quota!=null&&result?.usage!=null?result.quota-result.usage:null;
+  } catch { return null; }
+}
+async function getClient() {
+  if (!client) client=Txt2ImgWorkerClient.createDefault();
+  return client;
+}
+async function loadModel() {
+  if (modelLoaded) return true;
+  if (modelLoading) return false;
+  modelLoading=true;
+  $("sendButton").disabled=true;
+  setEngine("モデルを準備しています…","初回のみ · 約2.25 GB");
+  setProgress("モデルをダウンロード中…",0);
+  try {
+    const c=await getClient();
+    const caps=await c.detect();
+    if (!caps.webgpu) throw new Error("WebGPU is not available in the model worker.");
+    const loaded=await c.load(MODEL_ID,{backendPreference:["webgpu"]},event=>{
+      const p=typeof event?.pct==="number"?Math.round(event.pct):null;
+      const bytes=typeof event?.bytesDownloaded==="number"?formatBytes(event.bytesDownloaded):"";
+      setProgress(event?.message||"モデルを取得中…",p);
+      if(bytes) safeText($("engineSize"),bytes);
+    });
+    if (!loaded?.ok) throw new Error(loaded?.message||loaded?.reason||"Model load failed.");
+    modelLoaded=true;
+    setEngine("オンデバイスAI · 準備完了","");
+    hideProgress();
+    return true;
+  } catch(error) {
+    hideProgress();
+    setEngine("モデルを準備できませんでした","再試行できます");
+    openModal({eyebrow:"モデルの準備",title:"モデルを読み込めませんでした",content:friendlyError(error),actions:[
+      {label:"閉じる",kind:"secondary",onClick:closeModal},
+      {label:"もう一度試す",kind:"primary",onClick:async()=>{closeModal();const ok=await loadModel();if(ok)await runGeneration();}}
+    ]});
+    return false;
+  } finally {
+    modelLoading=false;
+    updatePromptState();
+  }
+}
+async function ensureModel() {
+  const gpu=await detectGpu();
+  if (!gpu.ok) {
+    openModal({eyebrow:"デバイスの確認",title:"この端末では生成できません",content:gpu.reason+" WebGPUに対応したSafariで開いてください。",actions:[{label:"閉じる",kind:"primary",onClick:closeModal}]});
+    return false;
+  }
+  const free=await getStorage();
+  if (free!=null&&free<MODEL_BYTES*1.08) {
+    openModal({eyebrow:"ストレージの確認",title:"保存容量が不足しています",content:"このモデルには約2.25 GB以上の空き容量が必要です。Safariのサイトデータ保存領域を確認してください。",actions:[{label:"閉じる",kind:"primary",onClick:closeModal}]});
+    return false;
+  }
+  if(navigator.storage?.persist){try{await navigator.storage.persist();}catch{}}
+  const content=document.createDocumentFragment();
+  const p=document.createElement("p");
+  p.textContent="初回のみ、画像生成モデルをこのiPhoneにダウンロードします。ダウンロード後の画像生成はWebGPUを使って端末内で実行します。";
+  const note=document.createElement("div");note.className="warning-note";
+  note.textContent="注意：iPhone 12 miniではモデルとGPU処理用メモリを同時に確保できず、Safariが終了する可能性があります。Apple純正と同等の画質や10秒以内の生成は保証できません。";
+  content.append(p,note);
+  openModal({eyebrow:"初回セットアップ",title:"モデルをダウンロードしますか？",content,actions:[
+    {label:"あとで",kind:"secondary",onClick:closeModal},
+    {label:"ダウンロード",kind:"primary",onClick:async()=>{closeModal();const ok=await loadModel();if(ok)await runGeneration();}}
+  ]});
+  return false;
+}
+async function createImage() {
+  if(generating)return;
+  if(!$("prompt").value.trim()&&!selectedConcepts.length)return;
+  if(!modelLoaded){await ensureModel();return;}
+  await runGeneration();
+}
+async function runGeneration() {
+  if(generating)return;
+  const prompt=buildModelPrompt();
+  if(!prompt.trim())return;
+  generating=true;
+  $("sendButton").disabled=true;
+  $("doneButton").disabled=true;
+  $("workingOverlay").hidden=false;
+  setProgress("画像を作成中…",null);
+  const c=await getClient();
+  try {
+    const {promise,abort}=c.generate({prompt},{}, {busyPolicy:"reject"});
+    abortCurrent=abort;
+    const result=await promise;
+    abortCurrent=null;
+    if(!result?.ok||!result.blob)throw new Error(result?.message||result?.reason||"Generation failed");
+    currentBlob=result.blob;
+    currentRecordId=null;
+    if(currentUrl)URL.revokeObjectURL(currentUrl);
+    currentUrl=URL.createObjectURL(result.blob);
+    $("resultImage").src=currentUrl;
+    $("resultImage").hidden=false;
+    $("imageWrap").hidden=false;
+    $("emptyCenter").hidden=true;
+    $("canvasFooter").hidden=false;
+    $("doneButton").disabled=false;
+    safeText($("engineStatus"),"オンデバイスAI · 生成完了");
+    hideProgress();
+    if(db){try{const record=await persistImage(result.blob,$("prompt").value.trim());currentRecordId=record?.id||null;}catch{}}
+    if(notificationAllowed&&document.visibilityState==="visible") {
+      try {
+        const registration=await navigator.serviceWorker?.getRegistration();
+        if(registration)await registration.showNotification("Playground",{body:"画像ができました。",icon:BASE+"icon-192.png",tag:"playground-done"});
+      } catch {}
+    }
+  } catch(error) {
+    hideProgress();
+    openModal({eyebrow:"画像生成",title:"画像を作成できませんでした",content:friendlyError(error),actions:[{label:"閉じる",kind:"primary",onClick:closeModal}]});
+  } finally {
+    generating=false;
+    abortCurrent=null;
+    $("doneButton").disabled=!currentBlob;
+    updatePromptState();
+  }
+}
+$("cancelButton").addEventListener("click",async()=>{if(abortCurrent){try{await abortCurrent();}catch{}}});
+$("moreButton").addEventListener("click",()=>{
+  openModal({eyebrow:"PLAYGROUND",title:"その他の操作",content:"画像はこの端末のライブラリに保存できます。写真を使った生成や対象物の部分編集は、現在のオンデバイスモデルでは利用できません。",actions:[
+    {label:"通知を有効にする",kind:"secondary",onClick:enableNotifications},
+    {label:"モデルデータを削除",kind:"danger",onClick:clearModel},
+    {label:"閉じる",kind:"primary",onClick:closeModal}
+  ]});
+});
+async function enableNotifications() {
+  if(!("Notification" in window)){closeModal();openModal({title:"通知に対応していません",content:"このブラウザでは通知を利用できません。",actions:[{label:"OK",kind:"primary",onClick:closeModal}]});return;}
+  const result=await Notification.requestPermission();
+  notificationAllowed=result==="granted";
+  closeModal();
+  openModal({title:notificationAllowed?"通知を有効にしました":"通知は許可されませんでした",content:notificationAllowed?"アプリが開いている間の生成完了を通知します。iOSがPWAを停止した後もローカル生成を継続することはできません。":"通知を利用するにはiOSの設定で許可してください。",actions:[{label:"OK",kind:"primary",onClick:closeModal}]});
+}
+async function clearModel() {
+  closeModal();
+  openModal({title:"モデルデータを削除しますか？",content:"キャッシュを削除すると、次回利用時に約2.25 GBを再ダウンロードする必要があります。",actions:[
+    {label:"キャンセル",kind:"secondary",onClick:closeModal},
+    {label:"削除",kind:"danger",onClick:async()=>{try{const c=await getClient();try{await c.unload();}catch{}await c.purge(MODEL_ID);modelLoaded=false;setEngine("オンデバイスAI · 初回モデル準備が必要","約2.25 GB");closeModal();}catch(e){closeModal();openModal({title:"削除できませんでした",content:friendlyError(e),actions:[{label:"OK",kind:"primary",onClick:closeModal}]});}}}
+  ]});
+}
+$("personButton").addEventListener("click",()=>openModal({title:"人物を追加",content:"このオンデバイスモデルは現在、人物写真を参照した画像生成に対応していません。写真をサーバーへ送ることはありません。",actions:[{label:"OK",kind:"primary",onClick:closeModal}]}));
+$("photoButton").addEventListener("click",()=>openModal({title:"写真を追加",content:"現在のモデルはテキストからの画像生成専用です。写真を使った画像変換はまだ利用できません。",actions:[{label:"OK",kind:"primary",onClick:closeModal}]}));
+$("likeButton").addEventListener("click",()=>{$("likeButton").classList.toggle("active");$("dislikeButton").classList.remove("active");});
+$("dislikeButton").addEventListener("click",()=>{$("dislikeButton").classList.toggle("active");$("likeButton").classList.remove("active");});
+
 async function init() {
-  updateCharCount();
-  try { db = await openDatabase(); await renderGallery(); } catch { db = null; await renderGallery(); }
-  if ("serviceWorker" in navigator && location.protocol === "https:") {
+  renderStyleButton();
+  renderCategories();
+  renderSelected();
+  updatePromptState();
+  try { db=await openDb(); await renderLibrary(); } catch { db=null; }
+  if("serviceWorker" in navigator && location.protocol==="https:") {
     try {
-      const registration = await navigator.serviceWorker.register(BASE + "sw.js", { scope: BASE, updateViaCache: "none" });
-      registration.update().catch(() => {});
+      const registration=await navigator.serviceWorker.register(BASE+"sw.js",{scope:BASE,updateViaCache:"none"});
+      registration.update().catch(()=>{});
     } catch {}
   }
-  const runtime = await detectRuntime();
-  if (runtime.ok) {
-    setEngine("Local AI available", "Model download required · approx. 2.25 GB");
-    $("generate").disabled = false;
-  } else {
-    setEngine("WebGPU unavailable", "This device or browser cannot run the local model");
-    $("generate").disabled = false;
-  }
+  const gpu=await detectGpu();
+  if(!gpu.ok)setEngine("WebGPUを利用できません","この端末では生成できません");
+  else setEngine("オンデバイスAI · 初回モデル準備が必要","約2.25 GB");
 }
 init();
