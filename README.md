@@ -1,72 +1,66 @@
 # Playground
 
-iPhone-first PWA with an Image Playground-inspired composition screen.
+An iPhone-first image playground with a web interface and a native iOS Core ML generation host.
 
-## iOS Safari execution safety
+## Runtime modes
 
-The inference package is now loaded with a dynamic import only after a compatible browser starts model setup. Opening the PWA on iPhone does not download or initialize the worker/AI runtime bundle. Both the model loader and setup flow keep an explicit iOS guard; an accidental internal call to the client factory is also rejected on iOS.
+### Browser / PWA
 
-This is an intentional safety boundary, not an iPhone generation implementation. The current `web-txt2img` SD-Turbo adapter advertises WebGPU and experimental WASM paths; it does not implement the ONNX Runtime WebGL execution provider. Its WASM path is explicitly described by that project's maintainers as experimental and not recommended for production. The SD-Turbo assets are approximately 2.34 GiB, so enabling this fallback would not establish reliable operation on an iPhone 12 mini.
+- The existing Playground interface, photo picker, local image library, style presets, and prompt composer run as a PWA.
+- Desktop browsers with WebGPU use the existing Janus-Pro-1B browser engine.
+- iPhone Safari and its Home Screen PWA can use the interface, photo picker, and local library, but cannot call Apple's Core ML framework. The PWA intentionally does not download the large browser model on iOS.
+- The Safari version displays a link to the native iOS companion instead of pretending local generation works.
 
-For a local/offline iPhone 12 mini generation engine, the supported direction is a native iOS host using Apple's Core ML Stable Diffusion pipeline and a converted mobile model. Apple's project documents iOS 16.2+ and A14-class devices, and includes an historical iPhone 12 mini benchmark for a particular 512×512 Stable Diffusion 2.1 configuration. That benchmark is not a guarantee for this app. Apple also documents memory-reduction options and warns that peak memory can exceed 2 GB. A native Xcode project, model conversion/distribution, signing, and physical-device validation are separate work; none is provided by a Safari PWA or completed by this repository update.
+### Native iOS companion
 
-References:
-- [ONNX Runtime Web compatibility](https://onnxruntime.ai/docs/get-started/with-javascript/web.html)
-- [web-txt2img SD-Turbo adapter](https://github.com/lacerbi/web-txt2img/blob/main/packages/web-txt2img/src/adapters/sd-turbo.ts)
-- [Apple ml-stable-diffusion](https://github.com/apple-aiml-research/ml-stable-diffusion)
+The `ios/` directory contains a SwiftUI application that hosts the same published Playground interface in a `WKWebView`. Generation messages cross a narrow JavaScript-to-Swift bridge and are executed by Apple's `StableDiffusion` Swift package using Core ML.
 
-## iPhone 12-series image generation
+The native app uses:
 
-The current PWA engine uses `web-txt2img` with Janus-Pro-1B. Its model files are approximately 2.25 GB, before runtime buffers and working memory. The package also offers SD-Turbo, but that model is approximately 2.3 GB; swapping to it does not create a smaller iPhone model.
+- Model: `CommuniDev/sd-turbo-coreml`, an iPhone-oriented 6-bit Core ML conversion of SD-Turbo.
+- Generation: 512×512, four DPM-Solver++ steps, guidance 1.5.
+- Compute units: CPU + Apple Neural Engine.
+- Memory strategy: Apple's `reduceMemory` mode.
+- Safety: `SafetyChecker.mlmodelc` is a required resource; safety checking remains enabled.
+- Storage: models are downloaded once into the app's Application Support directory and verified against the repository's SHA-256 manifest before installation.
 
-The important limitation is the execution path, not only the model size. Janus-Pro in this project uses a WebGPU browser runtime, while SD-Turbo uses ONNX Runtime Web. ONNX Runtime's current browser support table does not list WebGPU support for iOS Safari. The PWA therefore does not force a download or pretend that a model-name change makes iPhone 12-series operation stable.
+The model card reports approximately 623 MB for UNet, 304 MB for the text encoder, 95 MB for the VAE decoder, 580 MB for the safety checker, plus tokenizer resources (about 1.6 GB total). The model is distilled for speed and is limited to 512×512; its detail and style control are weaker than a full 20+ step Stable Diffusion 2.1 model. It is not an exact replacement for Apple's Image Playground.
 
-Apple's `ml-stable-diffusion` project documents native Core ML execution on A14-generation iPhones, including an iPhone 12 mini benchmark for Stable Diffusion 2.1. Core ML is an Apple native framework; a Safari PWA cannot call it directly. A dependable offline iPhone implementation consequently needs a native iOS host with a Core ML generation engine. The PWA remains the interface and local library until that native runtime exists.
+The model is distributed under the Stability AI Community License (with its Acceptable Use Policy) and the safety checker has a separate OpenRAIL license. The app links to the model card and policies before the first download. Review the terms before accepting the download.
 
-References:
-- https://github.com/lacerbi/web-txt2img
-- https://onnxruntime.ai/docs/get-started/with-javascript/web.html
-- https://github.com/apple/ml-stable-diffusion
+**Important installation limitation:** the native companion is a separate iOS app. Safari cannot acquire Core ML merely by installing the PWA. Building and installing on a physical iPhone requires macOS, Xcode, and an Apple development signing team. The GitHub Actions artifact is an iOS Simulator app; it is not an installable iPhone IPA. A simulator build does not establish successful inference on a physical iPhone 12 mini.
 
-## Photo and person import
+## iPhone 12 mini compatibility and remaining validation
 
-The person and photo controls open the standard device photo picker. Selected images are decoded, normalized to JPEG, reduced to a maximum 1440-pixel edge, stored locally in IndexedDB, shown as removable thumbnails, and restored on the next launch. Limits: three person images and six photos, each source file up to 30 MB.
+Apple's Core ML Stable Diffusion documentation lists A14-class iPhones as supported hardware and includes a historical iPhone 12 mini benchmark for a different Stable Diffusion 2.1 configuration. It also cautions that model generation can exceed 2 GB peak memory and performance varies with model version, thermal state, and system load. The selected SD-Turbo conversion is designed for iPhone and uses 6-bit palettized weights, but this repository has not yet been run on a physical iPhone 12 mini.
 
-The current generation wrapper accepts text prompts only. Imported photos are stored and displayed as references but are not passed into AI generation. The web platform does not expose Apple's private People/Photos face-album picker.
+Still required before production use:
 
-## App icons
+1. Build and sign the native app with Xcode for a real iPhone.
+2. Download the model on-device and verify every Core ML bundle loads.
+3. Run repeated 512×512 generations on iPhone 12 mini, checking peak memory, thermal behavior, output quality, and crashes.
+4. Verify the model download path against the current Hugging Face repository and complete a fresh install after clearing app data.
 
-The app publishes a dedicated 180×180 Apple touch icon, a PWA manifest icon, 16×16 and 32×32 PNG favicons, and a multi-size ICO favicon. The service worker cache is versioned and includes the new assets.
+No zero-bug or real-device guarantee is claimed until those checks are completed.
 
-After this deployment, remove the old Home Screen shortcut and add the site again from Safari so iOS fetches the new Apple touch icon.
+## Photos and reference images
 
-## Build, asset verification, and deploy
+The current photo/person controls import and store reference images locally in IndexedDB, with thumbnails and deletion. They are not yet passed into the generation pipeline. Although the upstream model card also lists a VAE encoder for image-to-image use, this app currently downloads only the text-to-image components and does not implement photo-guided generation or face identity preservation.
+
+## Build the PWA
 
 ```sh
 npm install
 npm run build
 npm run verify:pwa
+npm run verify:runtime
 ```
 
-GitHub Actions builds, verifies the PWA icon assets, and deploys to GitHub Pages on pushes to main. The Home Screen label is **Playground**.
+GitHub Actions builds, verifies PWA assets and runtime safety guards, then deploys the web app to GitHub Pages.
 
+## Build the native iOS companion
 
-## Native iPhone generation (Core ML)
-
-The repository now includes an iOS companion host under `ios/`. It keeps the existing Playground web UI in a WKWebView and routes generation requests to Apple's `StableDiffusion` Swift package. The first run asks the user to review the model card and licence, then downloads the iPhone-targeted 6-bit SD-Turbo Core ML bundle from Hugging Face. It also downloads and keeps the SafetyChecker model enabled. Inference uses `cpuAndNeuralEngine`, four DPM-Solver++ steps, and Apple's `reduceMemory` mode.
-
-The selected public model reports 623 MB UNet, 304 MB text encoder, 95 MB VAE decoder, 580 MB safety checker, plus tokenizer files. It is a 512×512 distilled model; it is not quality-equivalent to a full 20-step Stable Diffusion model or Apple's Image Playground. The model card states its use follows the Stability AI Community License and Acceptable Use Policy. Review those terms before downloading.
-
-**Important:** this native companion is a separate iOS app, not a capability that Safari can gain by installing the PWA. The Xcode project is generated from `ios/project.yml` with XcodeGen. Build and installation on a physical iPhone require macOS/Xcode and code signing with an Apple development team. GitHub Actions can compile the iOS Simulator app, but cannot sign and install it onto a personal iPhone using the repository alone. Real iPhone 12 mini memory, thermal, and latency validation is still required before calling the native engine production-ready.
-
-References:
-- Apple Core ML Stable Diffusion: https://github.com/apple-aiml-research/ml-stable-diffusion
-- iPhone-targeted SD-Turbo Core ML model: https://huggingface.co/CommuniDev/sd-turbo-coreml
-- Stability AI Acceptable Use Policy: https://stability.ai/use-policy
-
-### Build the native companion
-
-On macOS with Xcode installed:
+Requirements: macOS with Xcode installed.
 
 ```sh
 brew install xcodegen
@@ -75,9 +69,14 @@ xcodegen generate --spec project.yml
 open PlaygroundNative.xcodeproj
 ```
 
-Select an iPhone 12 mini or newer iPhone device, set your Apple development Team in Signing & Capabilities, and run. On first use, review the model licence and download the model over Wi-Fi. The model is kept in the app's Application Support directory; generation itself runs locally after installation.
+In Xcode, select an iPhone 12 mini device, choose your Apple development Team under Signing & Capabilities, and run. On first use, review the model licence and download the model over Wi-Fi. Model generation runs locally after the model has been installed.
 
+The `Build native iOS companion` GitHub Actions workflow generates the Xcode project, resolves the Apple Stable Diffusion Swift package, builds for the iOS Simulator, and uploads the simulator app as an artifact. This verifies source compilation only; it does not sign an app for a physical iPhone.
 
-## Verified build status
+## References
 
-The current native project has been generated with XcodeGen, its Apple Stable Diffusion Swift package dependencies resolved, and a generic iOS Simulator build completed successfully in GitHub Actions. This confirms the Xcode project and Swift sources compile for the simulator target. It does not prove that the model downloads successfully or that generation completes on an iPhone 12 mini. A signed device build and physical-device performance/memory/thermal tests remain required.
+- Apple Core ML Stable Diffusion: https://github.com/apple-aiml-research/ml-stable-diffusion
+- iPhone-targeted SD-Turbo Core ML model: https://huggingface.co/CommuniDev/sd-turbo-coreml
+- Stability AI Acceptable Use Policy: https://stability.ai/use-policy
+- ONNX Runtime Web browser compatibility: https://onnxruntime.ai/docs/get-started/with-javascript/web.html
+- Original browser inference wrapper: https://github.com/lacerbi/web-txt2img
