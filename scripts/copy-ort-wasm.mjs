@@ -1,4 +1,4 @@
-import { mkdir, copyFile, access } from "node:fs/promises";
+import { mkdir, copyFile, access, readdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
@@ -6,19 +6,31 @@ import { fileURLToPath } from "node:url";
 const root = dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
 
-// Resolve the package through its public "wasm" export. The individual
-// .wasm/.mjs files are package assets, not exported Node subpaths.
-const wasmEntry = require.resolve("onnxruntime-web/wasm");
-const artifactDir = dirname(wasmEntry);
-const wasmSource = join(artifactDir, "ort-wasm-simd.wasm");
-const wasmModuleSource = join(artifactDir, "ort-wasm-simd.mjs");
-const destinationDir = join(root, "..", "public", "ort");
+// Resolve the package's actual installed distribution directory.
+const packageJson = require.resolve("onnxruntime-web/package.json");
+const packageDir = dirname(packageJson);
+const candidates = [
+  join(packageDir, "dist"),
+  packageDir
+];
+let artifactDir = null;
+for (const dir of candidates) {
+  try {
+    const files = await readdir(dir);
+    if (files.includes("ort-wasm-simd.wasm") && files.includes("ort-wasm-simd.mjs")) {
+      artifactDir = dir;
+      break;
+    }
+  } catch {}
+}
+if (!artifactDir) {
+  throw new Error("ONNX Runtime Web SIMD WASM assets were not found in the installed package.");
+}
 
-await Promise.all([access(wasmSource), access(wasmModuleSource)]);
+const destinationDir = join(root, "..", "public", "ort");
 await mkdir(destinationDir, { recursive: true });
 await Promise.all([
-  copyFile(wasmSource, join(destinationDir, "ort-wasm-simd.wasm")),
-  copyFile(wasmModuleSource, join(destinationDir, "ort-wasm-simd.mjs"))
+  copyFile(join(artifactDir, "ort-wasm-simd.wasm"), join(destinationDir, "ort-wasm-simd.wasm")),
+  copyFile(join(artifactDir, "ort-wasm-simd.mjs"), join(destinationDir, "ort-wasm-simd.mjs"))
 ]);
-
 console.log("Copied matching ONNX Runtime WASM binary and module loader.");
