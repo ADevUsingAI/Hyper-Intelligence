@@ -1,4 +1,4 @@
-import { mkdir, copyFile } from "node:fs/promises";
+import { mkdir, copyFile, access } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
@@ -6,13 +6,15 @@ import { fileURLToPath } from "node:url";
 const root = dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
 
-// ONNX Runtime Web 1.31.1 needs both the WASM binary and its matching
-// JavaScript module loader. Copy them from the exact same package build.
-const wasmSource = require.resolve("onnxruntime-web/ort-wasm-simd.wasm");
-const artifactDir = dirname(wasmSource);
+// Resolve the package through its public "wasm" export. The individual
+// .wasm/.mjs files are package assets, not exported Node subpaths.
+const wasmEntry = require.resolve("onnxruntime-web/wasm");
+const artifactDir = dirname(wasmEntry);
+const wasmSource = join(artifactDir, "ort-wasm-simd.wasm");
 const wasmModuleSource = join(artifactDir, "ort-wasm-simd.mjs");
 const destinationDir = join(root, "..", "public", "ort");
 
+await Promise.all([access(wasmSource), access(wasmModuleSource)]);
 await mkdir(destinationDir, { recursive: true });
 await Promise.all([
   copyFile(wasmSource, join(destinationDir, "ort-wasm-simd.wasm")),
