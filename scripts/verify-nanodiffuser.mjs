@@ -14,7 +14,7 @@ check("Model must be pinned to a fixed revision",worker.includes("/resolve/857a7
 check("Model must use ONNX Runtime WASM CPU",worker.includes('executionProviders:["wasm"]'));
 check("Model download must be stored in Cache API",worker.includes("caches.open(CACHE_NAME)") && worker.includes("cache.put(url"));
 check("External ONNX weights must be passed explicitly",worker.includes("externalData:[{path:dataName,data:weightsBlob}]"));
-check("Model must be 512x512 and one-step",worker.includes("width !== 512") && worker.includes("sampleCoefficient"));
+check("Model must decode to 512x512 RGB and use one scheduler step",worker.includes("pixels.length !== 3*512*512") && worker.includes("sampleCoefficient") && worker.includes("const result = await unetSession.run(feeds)"));
 check("Worker must offload inference from the UI thread",client.includes("new Worker(new URL(\"./nanodiffuser-worker.js\""));
 check("iOS must use the packaged SIMD WASM binary",copyScript.includes("ort-wasm-simd-threaded.wasm"));
 check("iOS must use the packaged SIMD WASM loader",copyScript.includes("ort-wasm-simd-threaded.mjs"));
