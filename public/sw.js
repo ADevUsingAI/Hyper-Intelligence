@@ -4,7 +4,6 @@ const BASE = "/Image-Playground/";
 const ICONS = [
   "playground-icon-16-v20261210c.png",
   "playground-icon-32-v20261210c.png",
-  "playground-icon-64-v20261210c.png",
   "playground-icon-180-v20261210c.png",
   "playground-icon-192-v20261210c.png"
 ];
