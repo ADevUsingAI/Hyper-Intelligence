@@ -12,7 +12,6 @@
   "theme_color": "#000000",
   "categories": ["photo", "art", "entertainment"],
   "icons": [
-    {"src":"/Image-Playground/icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any"},
-    {"src":"/Image-Playground/icon-192.png","sizes":"192x192","type":"image/png","purpose":"any"}
+    {"src":"/Image-Playground/playground-icon-192.png","sizes":"192x192","type":"image/png","purpose":"any"}
   ]
 }
