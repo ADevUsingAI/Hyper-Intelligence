@@ -49,3 +49,30 @@ npm run verify:pwa
 ```
 
 GitHub Actions builds, verifies the PWA icon assets, and deploys to GitHub Pages on pushes to main. The Home Screen label is **Playground**.
+
+
+## Native iPhone generation (Core ML)
+
+The repository now includes an iOS companion host under `ios/`. It keeps the existing Playground web UI in a WKWebView and routes generation requests to Apple's `StableDiffusion` Swift package. The first run asks the user to review the model card and licence, then downloads the iPhone-targeted 6-bit SD-Turbo Core ML bundle from Hugging Face. It also downloads and keeps the SafetyChecker model enabled. Inference uses `cpuAndNeuralEngine`, four DPM-Solver++ steps, and Apple's `reduceMemory` mode.
+
+The selected public model reports 623 MB UNet, 304 MB text encoder, 95 MB VAE decoder, 580 MB safety checker, plus tokenizer files. It is a 512×512 distilled model; it is not quality-equivalent to a full 20-step Stable Diffusion model or Apple's Image Playground. The model card states its use follows the Stability AI Community License and Acceptable Use Policy. Review those terms before downloading.
+
+**Important:** this native companion is a separate iOS app, not a capability that Safari can gain by installing the PWA. The Xcode project is generated from `ios/project.yml` with XcodeGen. Build and installation on a physical iPhone require macOS/Xcode and code signing with an Apple development team. GitHub Actions can compile the iOS Simulator app, but cannot sign and install it onto a personal iPhone using the repository alone. Real iPhone 12 mini memory, thermal, and latency validation is still required before calling the native engine production-ready.
+
+References:
+- Apple Core ML Stable Diffusion: https://github.com/apple-aiml-research/ml-stable-diffusion
+- iPhone-targeted SD-Turbo Core ML model: https://huggingface.co/CommuniDev/sd-turbo-coreml
+- Stability AI Acceptable Use Policy: https://stability.ai/use-policy
+
+### Build the native companion
+
+On macOS with Xcode installed:
+
+```sh
+brew install xcodegen
+cd ios
+xcodegen generate --spec project.yml
+open PlaygroundNative.xcodeproj
+```
+
+Select an iPhone 12 mini or newer iPhone device, set your Apple development Team in Signing & Capabilities, and run. On first use, review the model licence and download the model over Wi-Fi. The model is kept in the app's Application Support directory; generation itself runs locally after installation.

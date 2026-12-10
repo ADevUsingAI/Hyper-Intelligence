@@ -40,6 +40,8 @@ const CATEGORIES = [
 
 let client = null;
 let clientPromise = null;
+let nativeActiveRequestId = null;
+let nativeLastPrompt = "";
 let modelLoaded = false;
 let modelLoading = false;
 let generating = false;
@@ -356,7 +358,8 @@ function resetCanvas() {
   selectedConcepts = [];
   renderSelected();
   updatePromptState();
-  if (isIOSBrowser()) setEngine("iOS Safari · ローカル生成非対応", "Core MLネイティブ版が必要");
+  if (isNativeShell()) setEngine("iPhone Core ML · モデル準備状態を確認", "SD-Turbo 6-bit");
+  else if (isIOSBrowser()) setEngine("iOS Safari · ネイティブ版が必要", "Core MLはPWAから直接実行できません");
   else setEngine(modelLoaded ? "オンデバイスAI · 準備完了" : "オンデバイスAI · 初回モデル準備が必要", modelLoaded ? "" : "約2.25 GB");
   showView("createView");
 }
@@ -525,6 +528,168 @@ function isIOSBrowser() {
   return /iPhone|iPad|iPod/i.test(ua) || touchMac;
 }
 
+function isNativeShell() {
+  return Boolean(window.webkit?.messageHandlers?.playgroundNative);
+}
+
+function postNativeMessage(payload) {
+  const handler = window.webkit?.messageHandlers?.playgroundNative;
+  if (!handler) return false;
+  handler.postMessage(payload);
+  return true;
+}
+
+function beginNativeGeneration() {
+  if (generating) return;
+  const prompt = buildModelPrompt();
+  if (!prompt.trim()) return;
+  nativeActiveRequestId = crypto.randomUUID();
+  nativeLastPrompt = prompt;
+  generating = true;
+  $("sendButton").disabled = true;
+  $("doneButton").disabled = true;
+  setEngine("iPhone Core ML · 準備中", "SD-Turbo 6-bit");
+  setProgress("iPhoneのAIを準備しています…", 0);
+  if (!postNativeMessage({ type: "generate", requestId: nativeActiveRequestId, prompt })) {
+    generating = false;
+    hideProgress();
+    updatePromptState();
+    openModal({title:"ネイティブ生成エンジンに接続できません",content:"Safari版ではなく、PlaygroundのiOSアプリから起動してください。",actions:[{label:"閉じる",kind:"primary",onClick:closeModal}]});
+  }
+}
+
+function startNativeModelDownload() {
+  closeModal();
+  generating = true;
+  $("sendButton").disabled = true;
+  setProgress("iPhone用モデルをダウンロード中…", 0);
+  setEngine("iPhone Core ML · モデル準備中", "約1.6 GB");
+  if (!postNativeMessage({ type: "installModel", requestId: nativeActiveRequestId })) {
+    generating = false;
+    hideProgress();
+    openModal({title:"モデルを準備できません",content:"ネイティブアプリとの接続が切れました。アプリを再起動してください。",actions:[{label:"閉じる",kind:"primary",onClick:closeModal}]});
+  }
+}
+
+async function handleNativeMessage(message) {
+  if (!message || (nativeActiveRequestId && message.requestId && message.requestId !== nativeActiveRequestId)) return;
+
+  if (message.type === "modelRequired") {
+    generating = false;
+    hideProgress();
+    updatePromptState();
+    const content = document.createDocumentFragment();
+    const description = document.createElement("p");
+    description.textContent = "初回のみ、iPhone向けSD-Turbo 6-bit Core MLモデルをこの端末にダウンロードします。合計約1.6GBです。ダウンロード後の画像生成はオフラインで端末内実行します。Wi-Fi接続と十分な空き容量をおすすめします。";
+    const safety = document.createElement("div");
+    safety.className = "warning-note";
+    safety.textContent = "安全判定モデルも一緒に取得し、生成時に有効のまま使用します。モデルの利用条件・Stability AI Community License・Acceptable Use Policyを確認し、未成年者は保護者と確認してから続行してください。";
+    const links = document.createElement("p");
+    const modelLink = document.createElement("a");
+    modelLink.href = "https://huggingface.co/CommuniDev/sd-turbo-coreml";
+    modelLink.target = "_blank";
+    modelLink.rel = "noopener noreferrer";
+    modelLink.textContent = "モデルの説明・ライセンスを確認";
+    const policyLink = document.createElement("a");
+    policyLink.href = "https://stability.ai/use-policy";
+    policyLink.target = "_blank";
+    policyLink.rel = "noopener noreferrer";
+    policyLink.textContent = "Stability AI 利用ポリシー";
+    links.append(modelLink, document.createTextNode(" · "), policyLink);
+    content.append(description, safety, links);
+    openModal({
+      eyebrow:"iPhone Core ML · 初回のみ",
+      title:"画像生成モデルを準備しますか？",
+      content,
+      actions:[
+        {label:"あとで",kind:"secondary",onClick:closeModal},
+        {label:"確認してダウンロード",kind:"primary",onClick:startNativeModelDownload}
+      ]
+    });
+    return;
+  }
+
+  if (message.type === "modelDownloadProgress") {
+    const percentage = typeof message.progress === "number" ? Math.round(message.progress * 100) : null;
+    setProgress(message.title || "モデルをダウンロード中…", percentage);
+    if (percentage !== null) safeText($("engineSize"), percentage + "%");
+    return;
+  }
+
+  if (message.type === "modelInstalled") {
+    setEngine("iPhone Core ML · 準備完了", "SD-Turbo 6-bit");
+    setProgress("画像を作成しています…", 0);
+    generating = true;
+    postNativeMessage({ type:"generate", requestId:nativeActiveRequestId, prompt:nativeLastPrompt });
+    return;
+  }
+
+  if (message.type === "generationProgress") {
+    const step = Number(message.step || 0);
+    const count = Math.max(1, Number(message.stepCount || 4));
+    setProgress("画像を生成中… " + step + "/" + count, Math.round(step / count * 100));
+    return;
+  }
+
+  if (message.type === "imageGenerated") {
+    try {
+      const response = await fetch("data:image/png;base64," + message.imageBase64);
+      const blob = await response.blob();
+      if (!blob.size) throw new Error("生成画像が空でした。");
+      currentBlob = blob;
+      currentRecordId = null;
+      if (currentUrl) URL.revokeObjectURL(currentUrl);
+      currentUrl = URL.createObjectURL(blob);
+      $("resultImage").src = currentUrl;
+      $("resultImage").hidden = false;
+      $("imageWrap").hidden = false;
+      $("emptyCenter").hidden = true;
+      $("canvasFooter").hidden = false;
+      $("doneButton").disabled = false;
+      hideProgress();
+      setEngine("iPhone Core ML · 生成完了", "SD-Turbo 6-bit");
+      if (db) {
+        try {
+          const record = await persistImage(blob, $("prompt").value.trim());
+          currentRecordId = record?.id || null;
+        } catch {}
+      }
+      if (notificationAllowed && document.visibilityState === "visible") {
+        try {
+          const registration = await navigator.serviceWorker?.getRegistration();
+          if (registration) await registration.showNotification("Playground", {body:"画像ができました。",icon:BASE+"pwa-icon-192-v20261210d.png",tag:"playground-done"});
+        } catch {}
+      }
+    } catch (error) {
+      openModal({eyebrow:"画像生成",title:"生成画像を表示できませんでした",content:friendlyError(error),actions:[{label:"閉じる",kind:"primary",onClick:closeModal}]});
+    } finally {
+      generating = false;
+      nativeActiveRequestId = null;
+      nativeLastPrompt = "";
+      updatePromptState();
+    }
+    return;
+  }
+
+  if (message.type === "modelRemoved") {
+    setEngine("iPhone Core ML · 初回モデル準備が必要", "約1.6 GB");
+    closeModal();
+    return;
+  }
+
+  if (message.type === "error") {
+    generating = false;
+    hideProgress();
+    nativeActiveRequestId = null;
+    nativeLastPrompt = "";
+    updatePromptState();
+    openModal({eyebrow:"iPhone Core ML",title:"処理を完了できませんでした",content:String(message.message || "原因不明のエラーです。"),actions:[{label:"閉じる",kind:"primary",onClick:closeModal}]});
+  }
+}
+
+window.PlaygroundNative = window.PlaygroundNative || {};
+window.PlaygroundNative.receive = handleNativeMessage;
+
 async function clearInterruptedModelCaches() {
   if (!("caches" in window)) return;
   for (const name of ["web-txt2img-v1", "transformers-cache"]) {
@@ -537,7 +702,7 @@ function blockUnsafeIOSModelLoad() {
   openModal({
     eyebrow:"iPhone向け生成エンジン",
     title:"このPWAではiPhoneのローカル生成に対応していません",
-    content:"現在の生成エンジンはWebGPUを使うブラウザー向けモデルです。Janus-Pro-1Bは約2.25GBあり、iPhone Safariでの安定動作を確認できていません。候補のSD-Turboも約2.3GBで、iOS Safari向けの実行環境として確認できていないため、モデル名だけを変更しても解決しません。iPhone 12シリーズで端末内生成を実現するには、Safariから利用できないApple Core MLを使うネイティブ実行部分が必要です。安全性を優先してモデルのダウンロードは開始しません。写真の読み込みと端末内ライブラリは引き続き利用できます。",
+    content:"SafariのPWAからApple Core MLを直接呼び出すことはできません。iPhoneでローカル生成するにはPlaygroundのネイティブiOSアプリが必要です。ネイティブ版にはiPhone向け6-bit SD-Turboと安全判定モデルを組み込んでいます。Safari版では写真の読み込みと端末内ライブラリを利用できますが、画像生成は開始しません。",
     actions:[{label:"閉じる",kind:"primary",onClick:closeModal}]
   });
 }
@@ -612,6 +777,10 @@ async function ensureModel() {
 async function createImage() {
   if(generating)return;
   if(!$("prompt").value.trim()&&!selectedConcepts.length)return;
+  if(isNativeShell()) {
+    beginNativeGeneration();
+    return;
+  }
   if(!modelLoaded){await ensureModel();return;}
   await runGeneration();
 }
@@ -681,6 +850,12 @@ async function clearModel() {
     {label:"キャンセル",kind:"secondary",onClick:closeModal},
     {label:"削除",kind:"danger",onClick:async()=>{
       try {
+        if (isNativeShell()) {
+          closeModal();
+          openModal({title:"モデルを削除しています…",content:"端末内のCore MLモデルを削除しています。",actions:[]});
+          if (!postNativeMessage({type:"clearModel"})) throw new Error("ネイティブアプリに接続できません。");
+          return;
+        }
         if (client) {
           try { await client.unload(); } catch {}
           try { await client.purgeAll(); } catch {}
@@ -718,8 +893,10 @@ async function init() {
       registration.update().catch(()=>{});
     } catch {}
   }
-  if (isIOSBrowser()) {
-    setEngine("iOS Safari · ローカル生成非対応","Core MLネイティブ版が必要");
+  if (isNativeShell()) {
+    setEngine("iPhone Core ML · 初回モデル準備が必要", "SD-Turbo 6-bit · 約1.6 GB");
+  } else if (isIOSBrowser()) {
+    setEngine("iOS Safari · ネイティブ版が必要","Safari PWAではCore MLを利用できません");
   } else {
     const gpu=await detectGpu();
     if(!gpu.ok)setEngine("WebGPUを利用できません","この端末では生成できません");

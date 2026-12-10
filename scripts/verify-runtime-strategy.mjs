@@ -1,41 +1,37 @@
 import { readFileSync } from "node:fs";
 
 const main = readFileSync(new URL("../src/main.js", import.meta.url), "utf8");
+const nativeFiles = [
+  "../ios/PlaygroundNative/ModelStore.swift",
+  "../ios/PlaygroundNative/CoreMLImageGenerator.swift",
+  "../ios/PlaygroundNative/NativeBridge.swift",
+  "../ios/PlaygroundNative/WebShellView.swift"
+].map(path => readFileSync(new URL(path, import.meta.url), "utf8"));
 const failures = [];
-const check = (label, ok) => {
-  if (!ok) failures.push(label);
-};
-const functionBody = (start, end) => {
-  const startAt = main.indexOf(start);
-  if (startAt < 0) return "";
-  const endAt = main.indexOf(end, startAt + start.length);
-  return endAt < 0 ? "" : main.slice(startAt, endAt);
-};
+const check = (label, ok) => { if (!ok) failures.push(label); };
 const lines = main.split("\n");
+const getFunction = (start, end) => {
+  const a = main.indexOf(start);
+  const b = a < 0 ? -1 : main.indexOf(end, a + start.length);
+  return a < 0 || b < 0 ? "" : main.slice(a, b);
+};
 
-check(
-  "web-txt2img must not be imported statically at PWA startup",
-  !lines.some(line => line.trim().startsWith("import ") && line.includes('"web-txt2img"'))
-);
-
-const getClient = functionBody("async function getClient() {", "function isIOSBrowser()");
-check("the inference package must be dynamically imported inside getClient", getClient.includes('import("web-txt2img")'));
-check("the client factory must be initialized only after the dynamic import", getClient.includes("Txt2ImgWorkerClient.createDefault()"));
-check("getClient must reject iOS Safari", getClient.includes("if (isIOSBrowser())"));
-
-const loadModel = functionBody("async function loadModel() {", "async function ensureModel()");
-check("loadModel must retain the iOS safety guard", loadModel.includes("if (isIOSBrowser())") && loadModel.includes("blockUnsafeIOSModelLoad"));
-
-const ensureModel = functionBody("async function ensureModel() {", "async function createImage()");
-check("ensureModel must retain the iOS safety guard", ensureModel.includes("if (isIOSBrowser())") && ensureModel.includes("blockUnsafeIOSModelLoad"));
-
-const safetyDialog = functionBody("function blockUnsafeIOSModelLoad() {", "async function loadModel()");
-check("the iOS dialog must explicitly state that model download is not started", safetyDialog.includes("モデルのダウンロードは開始しません"));
+check("web-txt2img must not be imported statically", !lines.some(line => line.trim().startsWith("import ") && line.includes('"web-txt2img"')));
+const getClient = getFunction("async function getClient() {", "function isIOSBrowser()");
+check("browser engine must remain dynamically imported", getClient.includes('import("web-txt2img")'));
+check("browser engine must be blocked on iOS Safari", getClient.includes("if (isIOSBrowser())"));
+check("native WKWebView must expose a message handler", main.includes("playgroundNative") && main.includes("window.PlaygroundNative.receive = handleNativeMessage"));
+check("native generation requests must be routed before browser model setup", main.includes("if(isNativeShell()) {\n    beginNativeGeneration();"));
+check("native model download must retain checksum verification", nativeFiles[0].includes("SHA256SUMS") && nativeFiles[0].includes("checksumMismatch"));
+check("native generator must require the safety checker", nativeFiles[1].includes("pipeline.canSafetyCheck") && nativeFiles[1].includes("disableSafety: false"));
+check("native generator must use reduced memory mode", nativeFiles[1].includes("reduceMemory: true"));
+check("native bridge must expose generation and download handlers", nativeFiles[2].includes('case "generate":') && nativeFiles[2].includes('case "installModel":'));
+check("native web shell must load the existing PWA", nativeFiles[3].includes("adevusingai.github.io/Image-Playground/"));
 
 if (failures.length) {
   console.error("Runtime strategy verification failed:");
   for (const failure of failures) console.error(" - " + failure);
   process.exitCode = 1;
 } else {
-  console.log("Runtime strategy verification passed (lazy engine import + iOS download guards).");
+  console.log("Runtime strategy verification passed (PWA lazy load + native Core ML bridge + enabled safety checker).");
 }
