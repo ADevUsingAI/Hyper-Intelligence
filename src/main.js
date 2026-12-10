@@ -356,7 +356,8 @@ function resetCanvas() {
   selectedConcepts = [];
   renderSelected();
   updatePromptState();
-  setEngine(modelLoaded ? "オンデバイスAI · 準備完了" : "オンデバイスAI · 初回モデル準備が必要", modelLoaded ? "" : "約2.25 GB");
+  if (isIOSBrowser()) setEngine("iOS Safari · ローカル生成非対応", "Core MLネイティブ版が必要");
+  else setEngine(modelLoaded ? "オンデバイスAI · 準備完了" : "オンデバイスAI · 初回モデル準備が必要", modelLoaded ? "" : "約2.25 GB");
   showView("createView");
 }
 $("doneButton").addEventListener("click", async () => {
@@ -517,11 +518,11 @@ async function clearInterruptedModelCaches() {
 }
 
 function blockUnsafeIOSModelLoad() {
-  setEngine("iPhone 12シリーズ · 生成モデル未対応", "安全な軽量モデルを検証中");
+  setEngine("iOS Safari · ローカル生成非対応", "Core MLネイティブ版が必要");
   openModal({
     eyebrow:"iPhone向け生成エンジン",
-    title:"iPhone向けモデルは準備中です",
-    content:"現在搭載しているJanus-Pro-1Bは約2.25GBあり、モデル本体以外にもGPU・WASM用メモリが必要です。iPhone 12シリーズで安定動作することを確認できていないため、強制的なダウンロードは行いません。機種判定を外して無理に読み込ませると、Safariの終了や端末の動作不安定につながる可能性があります。画面、写真の読み込み、端末内ライブラリは引き続き利用できます。",
+    title:"このPWAではiPhoneのローカル生成に対応していません",
+    content:"現在の生成エンジンはWebGPUを使うブラウザー向けモデルです。Janus-Pro-1Bは約2.25GBあり、iPhone Safariでの安定動作を確認できていません。候補のSD-Turboも約2.3GBで、iOS Safari向けの実行環境として確認できていないため、モデル名だけを変更しても解決しません。iPhone 12シリーズで端末内生成を実現するには、Safariから利用できないApple Core MLを使うネイティブ実行部分が必要です。安全性を優先してモデルのダウンロードは開始しません。写真の読み込みと端末内ライブラリは引き続き利用できます。",
     actions:[{label:"閉じる",kind:"primary",onClick:closeModal}]
   });
 }
@@ -631,7 +632,7 @@ async function runGeneration() {
     if(notificationAllowed&&document.visibilityState==="visible") {
       try {
         const registration=await navigator.serviceWorker?.getRegistration();
-        if(registration)await registration.showNotification("Playground",{body:"画像ができました。",icon:BASE+"playground-icon-192.png?v=20261210b",tag:"playground-done"});
+        if(registration)await registration.showNotification("Playground",{body:"画像ができました。",icon:BASE+"pwa-icon-192-v20261210d.png",tag:"playground-done"});
       } catch {}
     }
   } catch(error) {
@@ -671,7 +672,7 @@ async function clearModel() {
         }
         await clearInterruptedModelCaches();
         modelLoaded=false;
-        setEngine(isIOSBrowser() ? "iPhoneではモデル読み込みを停止" : "オンデバイスAI · 初回モデル準備が必要", isIOSBrowser() ? "クラッシュ防止のため停止中" : "約2.25 GB");
+        setEngine(isIOSBrowser() ? "iOS Safari · ローカル生成非対応" : "オンデバイスAI · 初回モデル準備が必要", isIOSBrowser() ? "Core MLネイティブ版が必要" : "約2.25 GB");
         closeModal();
       } catch(error) {
         closeModal();
@@ -703,7 +704,7 @@ async function init() {
     } catch {}
   }
   if (isIOSBrowser()) {
-    setEngine("iPhone 12シリーズ · 生成モデル未対応","安全な軽量モデルを検証中");
+    setEngine("iOS Safari · ローカル生成非対応","Core MLネイティブ版が必要");
   } else {
     const gpu=await detectGpu();
     if(!gpu.ok)setEngine("WebGPUを利用できません","この端末では生成できません");

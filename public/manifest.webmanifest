@@ -11,12 +11,10 @@
   "background_color": "#000000",
   "theme_color": "#000000",
   "categories": ["photo", "art", "entertainment"],
-  "icons": [
-    {
-      "src": "/Image-Playground/playground-icon-192-v20261210c.png",
-      "sizes": "192x192",
-      "type": "image/png",
-      "purpose": "any"
-    }
-  ]
+  "icons": [{
+    "src": "/Image-Playground/pwa-icon-192-v20261210d.png",
+    "sizes": "192x192",
+    "type": "image/png",
+    "purpose": "any"
+  }]
 }

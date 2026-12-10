@@ -1,16 +1,18 @@
 'use strict';
-const CACHE_NAME = "playground-shell-v6";
+const CACHE_NAME = "playground-shell-v7";
 const BASE = "/Image-Playground/";
-const ICONS = [
-  "playground-icon-16-v20261210c.png",
-  "playground-icon-32-v20261210c.png",
-  "playground-icon-180-v20261210c.png",
-  "playground-icon-192-v20261210c.png"
+const ASSET_NAMES = [
+  "favicon.ico",
+  "favicon-16x16.png",
+  "favicon-32x32.png",
+  "apple-touch-icon.png",
+  "apple-touch-icon-v20261210d.png",
+  "pwa-icon-192-v20261210d.png"
 ];
-const SHELL = [BASE, BASE + "manifest.webmanifest", ...ICONS.map(name => BASE + name)];
+const SHELL_PATHS = [BASE, BASE + "manifest.webmanifest", ...ASSET_NAMES.map(name => BASE + name)];
 self.addEventListener("install", event => event.waitUntil((async () => {
   const cache = await caches.open(CACHE_NAME);
-  await cache.addAll(SHELL);
+  await cache.addAll(SHELL_PATHS);
   await self.skipWaiting();
 })()));
 self.addEventListener("activate", event => event.waitUntil((async () => {
@@ -40,9 +42,7 @@ self.addEventListener("fetch", event => {
     return;
   }
   const isAsset = url.pathname.includes("/assets/");
-  const isShell = url.pathname === BASE ||
-    url.pathname === BASE + "manifest.webmanifest" ||
-    ICONS.some(name => url.pathname === BASE + name);
+  const isShell = SHELL_PATHS.includes(url.pathname);
   if (!isAsset && !isShell) return;
   event.respondWith((async () => {
     const cache = await caches.open(CACHE_NAME);
@@ -58,8 +58,8 @@ self.addEventListener("push", event => {
   try { if (event.data) payload = { ...payload, ...event.data.json() }; } catch {}
   event.waitUntil(self.registration.showNotification(payload.title, {
     body: payload.body,
-    icon: BASE + "playground-icon-192-v20261210c.png",
-    badge: BASE + "playground-icon-32-v20261210c.png",
+    icon: BASE + "pwa-icon-192-v20261210d.png",
+    badge: BASE + "favicon-32x32.png",
     data: { url: payload.url || BASE },
     tag: "playground-push"
   }));
