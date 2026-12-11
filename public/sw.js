@@ -1,5 +1,5 @@
 'use strict';
-const CACHE_NAME = "playground-shell-v18";
+const CACHE_NAME = "playground-shell-v19";
 const BASE = "/Image-Playground/";
 const ASSET_NAMES = [
   "favicon.ico",
@@ -14,8 +14,6 @@ const SHELL_PATHS = [
   BASE + "manifest.webmanifest",
   BASE + "ort/ort-wasm-simd-threaded.wasm",
   BASE + "ort/ort-wasm-simd-threaded.mjs",
-  BASE + "ort/ort-wasm-simd-threaded.jsep.wasm",
-  BASE + "ort/ort-wasm-simd-threaded.jsep.mjs",
   ...ASSET_NAMES.map(name => BASE + name)
 ];
 self.addEventListener("install", event => event.waitUntil((async () => {
@@ -51,7 +49,10 @@ self.addEventListener("fetch", event => {
   }
   const isAsset = url.pathname.includes("/assets/");
   const isShell = SHELL_PATHS.includes(url.pathname);
-  if (!isAsset && !isShell) return;
+  // Cache optional ONNX Runtime files only when requested. iOS CPU-only
+  // clients never request WebGPU JSEP files, so they are not precached.
+  const isOrtRuntime = url.pathname.startsWith(BASE + "ort/");
+  if (!isAsset && !isShell && !isOrtRuntime) return;
   event.respondWith((async () => {
     const cache = await caches.open(CACHE_NAME);
     const cached = await cache.match(request, { ignoreSearch: true });

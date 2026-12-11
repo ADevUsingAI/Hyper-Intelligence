@@ -1,5 +1,4 @@
 window.__PLAYGROUND_BOOT_STATE__ = window.__PLAYGROUND_BOOT_STATE__ || {};
-window.__PLAYGROUND_BOOT_STATE__.started = true;
 
 const $ = (id) => document.getElementById(id);
 const BASE = import.meta.env.BASE_URL;
@@ -829,4 +828,5 @@ async function init() {
     setEngine("WebGPUを利用できません", gpu.reason || "この端末では生成できません");
   }
 }
+window.__PLAYGROUND_BOOT_STATE__.started = true;
 init().catch(error => reportRuntimeError(error, "initialization"));

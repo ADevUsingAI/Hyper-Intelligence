@@ -9,7 +9,6 @@ const FILES = [
   "tokenizer.json", "tokenizer_config.json"
 ];
 const TOTAL_BYTES = 474881530;
-const MANIFEST_BYTES = 1200;
 const SCHEDULER = {
   timestep: 999,
   initNoiseSigma: 1,
@@ -216,48 +215,43 @@ async function openSession(graphName,dataName) {
   const weightsBlob = await weights.blob();
   return ort.InferenceSession.create(graphBytes,{
     executionProviders:["wasm"],
-    graphOptimizationLevel:"all",
+    // Favor a smaller session-init footprint over aggressive CPU optimization.
+    graphOptimizationLevel:"basic",
     executionMode:"sequential",
     intraOpNumThreads:1,
     interOpNumThreads:1,
+    enableCpuMemArena:false,
     enableMemPattern:false,
     externalData:[{path:dataName,data:weightsBlob}]
   });
 }
 function getOutput(session,results) { return results[session.outputNames[0]]; }
-async function validateModelSessions() {
-  const models = [
-    ["text_encoder.onnx","text_encoder.onnx.data","テキストモデルを確認中…"],
-    ["unet.onnx","unet.onnx.data","画像生成モデルを確認中…"],
-    ["decoder.onnx","decoder.onnx.data","画像デコーダーを確認中…"]
-  ];
-  for (let i=0;i<models.length;i++) {
-    const [graph,data,label] = models[i];
-    progress(96 + i,label);
-    const session = await openSession(graph,data);
-    await session.release();
-  }
-}
 async function generate(prompt) {
   if (busy) throw new Error("すでに画像を生成しています。");
   busy = true;
+  let embeddings = null;
+  let denoised = null;
   try {
     const tokenizer = await loadTokenizer();
     const ids = clipEncode(prompt,tokenizer);
+
     progress(4,"文章を解析中…");
     const textSession = await openSession("text_encoder.onnx","text_encoder.onnx.data");
-    let embeddings;
     try {
       const inputName = textSession.inputNames.find(n=>/input_ids/i.test(n)) || textSession.inputNames[0];
       const type = metadataType(textSession,inputName);
       const result = await textSession.run({[inputName]:tensorFor(type,ids,[1,77])});
       const output = getOutput(textSession,result);
-      embeddings = Float32Array.from(output.data,(v)=>output.type==="float16"?halfToFloat(v):Number(v));
-    } finally { await textSession.release(); }
-    progress(20,"テキストエンコーダー完了…");
+      embeddings = output.data instanceof Float32Array
+        ? output.data
+        : Float32Array.from(output.data,v=>output.type==="float16"?halfToFloat(v):Number(v));
+    } finally {
+      await textSession.release();
+    }
+
+    progress(20,"テキスト解析完了 · 画像を計算中…");
     const latent = gaussianNoise((Date.now() ^ Math.floor(Math.random()*0xffffffff))>>>0,4*64*64);
     const unetSession = await openSession("unet.onnx","unet.onnx.data");
-    let denoised;
     try {
       const feeds = {};
       for (let i=0;i<unetSession.inputNames.length;i++) {
@@ -271,35 +265,56 @@ async function generate(prompt) {
       }
       const result = await unetSession.run(feeds);
       const output = getOutput(unetSession,result);
-      const noisePrediction = Float32Array.from(output.data,v=>output.type==="float16"?halfToFloat(v):Number(v));
-      if (noisePrediction.length !== latent.length) throw new Error("U-Netの出力サイズが想定と異なります。");
+      if (!output?.data || output.data.length !== latent.length) {
+        throw new Error("U-Netの出力サイズが想定と異なります。");
+      }
+      const half = output.type === "float16";
+      const values = output.data;
       denoised = new Float32Array(latent.length);
       for(let i=0;i<latent.length;i++){
+        const prediction = half ? halfToFloat(values[i]) : Number(values[i]);
         const initial = latent[i] * SCHEDULER.initNoiseSigma * SCHEDULER.modelInputScale;
-        denoised[i] = SCHEDULER.sampleCoefficient * initial + SCHEDULER.outputCoefficient * noisePrediction[i];
+        denoised[i] = SCHEDULER.sampleCoefficient * initial + SCHEDULER.outputCoefficient * prediction;
       }
-    } finally { await unetSession.release(); }
+    } finally {
+      await unetSession.release();
+    }
+    embeddings = null;
+
     progress(65,"画像デコーダーを実行中…");
     const decoderSession = await openSession("decoder.onnx","decoder.onnx.data");
-    let pixels;
+    const rgba = new Uint8ClampedArray(512*512*4);
     try {
       const inputName = decoderSession.inputNames[0];
       const type = metadataType(decoderSession,inputName);
       const result = await decoderSession.run({[inputName]:tensorFor(type,denoised,[1,4,64,64])});
       const output = getOutput(decoderSession,result);
-      pixels = Float32Array.from(output.data,v=>output.type==="float16"?halfToFloat(v):Number(v));
-    } finally { await decoderSession.release(); }
-    if (pixels.length !== 3*512*512) throw new Error("デコーダーの出力サイズが想定と異なります。");
-    const rgba = new Uint8ClampedArray(512*512*4);
-    for(let i=0;i<512*512;i++){
-      rgba[i*4]=Math.max(0,Math.min(255,Math.round(pixels[i]*255)));
-      rgba[i*4+1]=Math.max(0,Math.min(255,Math.round(pixels[512*512+i]*255)));
-      rgba[i*4+2]=Math.max(0,Math.min(255,Math.round(pixels[2*512*512+i]*255)));
-      rgba[i*4+3]=255;
+      if (!output?.data || output.data.length !== 3*512*512) {
+        throw new Error("デコーダーの出力サイズが想定と異なります。");
+      }
+      const pixels = output.data;
+      const half = output.type === "float16";
+      const plane = 512*512;
+      for(let i=0;i<plane;i++){
+        const r = half ? halfToFloat(pixels[i]) : Number(pixels[i]);
+        const g = half ? halfToFloat(pixels[plane+i]) : Number(pixels[plane+i]);
+        const b = half ? halfToFloat(pixels[plane*2+i]) : Number(pixels[plane*2+i]);
+        rgba[i*4]=Math.max(0,Math.min(255,Math.round(r*255)));
+        rgba[i*4+1]=Math.max(0,Math.min(255,Math.round(g*255)));
+        rgba[i*4+2]=Math.max(0,Math.min(255,Math.round(b*255)));
+        rgba[i*4+3]=255;
+      }
+    } finally {
+      await decoderSession.release();
     }
+    denoised = null;
     progress(100,"画像生成が完了しました");
     return rgba.buffer;
-  } finally { busy = false; }
+  } finally {
+    embeddings = null;
+    denoised = null;
+    busy = false;
+  }
 }
 self.addEventListener("message",async event=>{
   const {id,type,prompt} = event.data || {};
