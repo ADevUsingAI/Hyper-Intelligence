@@ -1,5 +1,5 @@
 'use strict';
-const CACHE_NAME = "playground-shell-v19";
+const CACHE_NAME = "playground-shell-v20";
 const BASE = "/Image-Playground/";
 const ASSET_NAMES = [
   "favicon.ico",

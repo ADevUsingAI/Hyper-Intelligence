@@ -1,13 +1,16 @@
 import * as ort from "onnxruntime-web/wasm";
 
-const MODEL_REPO = "https://huggingface.co/utkucoban/NanoDiffuser-iOS/resolve/857a783/int8/";
-const CACHE_NAME = "playground-nanodiffuser-int8-v1";
+const MODEL_REVISION = "857a783";
+const MODEL_REPO = "https://huggingface.co/utkucoban/NanoDiffuser-iOS/resolve/" + MODEL_REVISION + "/int8/";
+// v2 intentionally discards incomplete downloads from the earlier prototype.
+const CACHE_NAME = "playground-nanodiffuser-int8-v2";
 const FILES = [
   "text_encoder.onnx", "text_encoder.onnx.data",
   "unet.onnx", "unet.onnx.data",
   "decoder.onnx", "decoder.onnx.data",
   "tokenizer.json", "tokenizer_config.json"
 ];
+// Exact aggregate asset byte count published by int8/manifest.json at 857a783.
 const TOTAL_BYTES = 474881530;
 const SCHEDULER = {
   timestep: 999,
@@ -40,63 +43,121 @@ async function cachedFile(file) {
   if (!response) throw new Error("モデルファイルがまだ保存されていません: " + file);
   return response;
 }
-async function downloadFile(file, doneBytes, totalBytes) {
+function metadataUrl(file) {
+  return new URL("../__playground_model_meta__/" + encodeURIComponent(file), self.location.href).href;
+}
+function wait(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+async function downloadFileOnce(file, doneBytes, totalBytes) {
   const cache = await caches.open(CACHE_NAME);
   const url = modelUrl(file);
+  const metaKey = metadataUrl(file);
   const existing = await cache.match(url);
-  if (existing) {
-    // Response.blob() materializes large model shards in JS memory. Read only
-    // the stored Content-Length metadata; ONNX Runtime consumes the cached
-    // response later, one graph at a time.
-    const bytes = Number(existing.headers.get("content-length")) || 0;
-    if (bytes > 0 || !existing.headers.has("content-length")) return {bytes};
-    await cache.delete(url);
+  const oldMeta = await cache.match(metaKey);
+
+  // Cache.put resolves only after the complete response has been written.
+  // Store a tiny sidecar with the actual streamed byte count so a later launch
+  // can trust complete entries without materializing 475 MB in JS memory.
+  if (existing && oldMeta) {
+    try {
+      const meta = await oldMeta.json();
+      if (meta.file === file && meta.revision === MODEL_REVISION && Number(meta.bytes) > 0) {
+        return {bytes:Number(meta.bytes),cached:true};
+      }
+    } catch {}
   }
-  const response = await fetch(url, {mode:"cors",cache:"no-store"});
-  if (!response.ok || !response.body) throw new Error("モデル取得に失敗しました (" + response.status + "): " + file);
+  if (existing) await cache.delete(url);
+  if (oldMeta) await cache.delete(metaKey);
+
+  const response = await fetch(url, {mode:"cors",cache:"no-store",credentials:"omit"});
+  if (!response.ok || !response.body || response.type === "opaque") {
+    throw new Error("モデル取得に失敗しました (HTTP " + response.status + "): " + file);
+  }
+  const expected = Number(response.headers.get("content-length")) || 0;
   const [cacheStream, progressStream] = response.body.tee();
-  const putPromise = cache.put(url, new Response(cacheStream, {status:response.status,statusText:response.statusText,headers:response.headers}));
+  const putPromise = cache.put(url, new Response(cacheStream, {
+    status:response.status,
+    statusText:response.statusText,
+    headers:response.headers
+  }));
   putPromise.catch(()=>{});
   const reader = progressStream.getReader();
   let received = 0;
-  const expected = Number(response.headers.get("content-length")) || 0;
-  while (true) {
-    const {done,value} = await reader.read();
-    if (done) break;
-    received += value.byteLength;
-    const ratio = expected ? received / expected : 0;
-    progress((doneBytes + Math.min(received,expected || received)) / totalBytes * 100, file + " を取得中…");
-    if (ratio > 1.001) throw new Error("ダウンロードサイズが不正です: " + file);
+  try {
+    while (true) {
+      const {done,value} = await reader.read();
+      if (done) break;
+      received += value.byteLength;
+      if (expected && received > expected) throw new Error("モデルファイルのサイズが不正です: " + file);
+      const ratioBytes = Math.min(received, expected || received);
+      progress((doneBytes + ratioBytes) / totalBytes * 100, file + " を取得中…");
+    }
+    await putPromise;
+    if (expected && received !== expected) {
+      throw new Error("モデルファイルが途中で切れています: " + file + " (" + received + "/" + expected + " bytes)");
+    }
+    const stored = await cache.match(url);
+    if (!stored || received <= 0) throw new Error("モデルを端末に完全保存できませんでした: " + file);
+    const metadata = {file,revision:MODEL_REVISION,bytes:received};
+    await cache.put(metaKey, new Response(JSON.stringify(metadata), {
+      headers:{"content-type":"application/json"}
+    }));
+    return {bytes:received,cached:false};
+  } catch (error) {
+    try { await reader.cancel(error); } catch {}
+    try { await putPromise; } catch {}
+    await cache.delete(url);
+    await cache.delete(metaKey);
+    throw error;
   }
-  await putPromise;
-  const stored = await cache.match(url);
-  if (!stored) throw new Error("モデルを端末に保存できませんでした: " + file);
-  const bytes = Number(stored.headers.get("content-length")) || received;
-  if (bytes <= 0) throw new Error("空のモデルファイルです: " + file);
-  return {bytes};
+}
+async function downloadFile(file, doneBytes, totalBytes) {
+  let lastError = null;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      return await downloadFileOnce(file,doneBytes,totalBytes);
+    } catch (error) {
+      lastError = error;
+      const message = String(error?.message || error);
+      const permanent = /HTTP 4\d\d/.test(message) && !/HTTP (408|429)/.test(message);
+      const quota = /quota|QuotaExceeded|storage/i.test(message);
+      if (permanent || quota || attempt === 3) break;
+      progress((doneBytes / totalBytes) * 100, file + " の取得に失敗 · " + (attempt + 1) + "/3 回目を再試行中…");
+      await wait(800 * attempt);
+    }
+  }
+  throw new Error(file + " の取得に失敗しました。3回再試行しましたが完了しませんでした。通信と空き容量を確認してください。詳細: " + String(lastError?.message || lastError || "unknown error"));
 }
 async function ensureModel() {
   if (!("caches" in self)) throw new Error("このSafariではオフラインモデル保存を利用できません。");
+  // Remove the old cache once; it did not record complete-file metadata.
+  await caches.delete("playground-nanodiffuser-int8-v1");
   const cache = await caches.open(CACHE_NAME);
-  // The upstream iOS model repository does not provide the custom
-  // manifest format used by the earlier prototype. Pin the repository
-  // revision in MODEL_REPO and validate the required files instead.
   const estimate = await navigator.storage?.estimate?.().catch(()=>null);
   if (estimate?.quota && estimate?.usage != null && estimate.quota-estimate.usage < 620*1024*1024) {
     throw new Error("モデル保存用の空き容量が不足しています。少なくとも約620MBの空きを確保してください。");
   }
   if (navigator.storage?.persist) { try { await navigator.storage.persist(); } catch {} }
-  const sizes = new Map();
   let done = 0;
   for (const file of FILES) {
-    
     const result = await downloadFile(file,done,TOTAL_BYTES);
-    sizes.set(file,result.bytes);
     done += result.bytes;
   }
-  const required = FILES.filter(name => !sizes.has(name));
-  if (required.length) throw new Error("モデルファイルが不足しています: " + required.join(", "));
-  progress(100,"オフラインモデルの保存が完了しました");
+  if (done !== TOTAL_BYTES) {
+    await caches.delete(CACHE_NAME);
+    throw new Error("モデルの検証に失敗しました。取得した合計サイズが一致しません (" + done + "/" + TOTAL_BYTES + " bytes)。不完全なデータは削除しました。もう一度ダウンロードしてください。");
+  }
+  // Confirm every required file and its metadata exist before reporting ready.
+  for (const file of FILES) {
+    const saved = await cache.match(modelUrl(file));
+    const meta = await cache.match(metadataUrl(file));
+    if (!saved || !meta) {
+      await caches.delete(CACHE_NAME);
+      throw new Error("モデルファイルの保存確認に失敗しました: " + file + "。もう一度ダウンロードしてください。");
+    }
+  }
+  progress(100,"モデルファイルの保存とサイズ検証が完了しました");
   return {ready:true};
 }
 async function loadTokenizer() {
